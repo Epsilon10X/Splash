@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
+import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -74,17 +75,17 @@ import com.splash.offline.data.SplashCatalogData
 import com.splash.offline.data.SplashStrings
 import com.splash.offline.data.SplashUiState
 import java.io.ByteArrayOutputStream
-import java.io.DataOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
-import java.net.URLEncoder
 import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
 
-private const val NETLIFY_FEEDBACK_ENDPOINT = "https://splash-beta-feedback.netlify.app/"
+private const val FEEDBACK_ENDPOINT = "https://script.google.com/macros/s/AKfycbyGu_5Updea-GTylQjMmOZO5GHtkwktwJpwO19UWyRsfCpVgmmDkqXsYwlusxGGrSPU/exec"
 private const val MAX_FEEDBACK_PHOTOS = 3
 
 private fun compressFeedbackPhoto(context: Context, uri: Uri): ByteArray? {
@@ -222,7 +223,7 @@ fun FeedbackSheet(
         val userLabel = respondentName.trim().ifBlank { "Sin nombre" }
         val deviceLabel = deviceModel.trim().ifBlank { "Sin respuesta" }
         return buildString {
-            appendLine("=== INFORME SPLASH BETA v2.0.26 ===")
+            appendLine("=== INFORME SPLASH BETA v2.0.27 ===")
             appendLine("1. Nombre: $userLabel")
             appendLine("2. Dispositivo: $deviceLabel")
             appendLine("3. Ayuda a desconectar / dejar de scrollear: ${disconnectHelp.ifBlank { "Sin respuesta" }}")
@@ -281,25 +282,23 @@ fun FeedbackSheet(
             if (customProofIdea.isNotBlank()) add("Otra idea: ${customProofIdea.trim()}")
         }.joinToString(", ").ifBlank { "Sin respuesta" }
 
-        val fields = linkedMapOf(
-            "form-name" to "splash-beta-feedback",
-            "bot-field" to "",
-            "usuario" to respondentName.trim().ifBlank { "Sin nombre" },
-            "dispositivo" to deviceModel.trim().ifBlank { "Sin respuesta" },
-            "version" to "2.0.26",
-            "ayuda_desconectar" to disconnectHelp.ifBlank { "Sin respuesta" },
-            "control_notis" to notifControlAgree.ifBlank { "Sin respuesta" },
-            "mapa_favorito" to favoriteMap.ifBlank { "Sin respuesta" },
-            "estilo_volteo" to favoriteFlip.ifBlank { "Sin respuesta" },
-            "diseno_biomas" to favoriteBiomeOrder.ifBlank { "Sin respuesta" },
-            "como_demostrar" to proofSummary,
-            "top5_favoritos" to formatGoalList(favGoalIds, favCustomGoals),
-            "top5_menos" to formatGoalList(dislikeGoalIds, dislikeCustomGoals),
-            "top3_biomas_favoritos" to formatBiomeList(favBiomeIds),
-            "top3_biomas_menos" to formatBiomeList(dislikeBiomeIds),
-            "resumen_informe" to buildSummary(),
-            "comentarios" to comments.trim().ifBlank { "Ninguno" }
-        )
+        val payloadJson = JSONObject().apply {
+            put("usuario", respondentName.trim().ifBlank { "Sin nombre" })
+            put("dispositivo", deviceModel.trim().ifBlank { "Sin respuesta" })
+            put("version", "2.0.27")
+            put("ayuda_desconectar", disconnectHelp.ifBlank { "Sin respuesta" })
+            put("control_notis", notifControlAgree.ifBlank { "Sin respuesta" })
+            put("mapa_favorito", favoriteMap.ifBlank { "Sin respuesta" })
+            put("estilo_volteo", favoriteFlip.ifBlank { "Sin respuesta" })
+            put("diseno_biomas", favoriteBiomeOrder.ifBlank { "Sin respuesta" })
+            put("como_demostrar", proofSummary)
+            put("top5_favoritos", formatGoalList(favGoalIds, favCustomGoals))
+            put("top5_menos", formatGoalList(dislikeGoalIds, dislikeCustomGoals))
+            put("top3_biomas_favoritos", formatBiomeList(favBiomeIds))
+            put("top3_biomas_menos", formatBiomeList(dislikeBiomeIds))
+            put("resumen_informe", buildSummary())
+            put("comentarios", comments.trim().ifBlank { "Ninguno" })
+        }
 
         val photosToSend = attachedPhotos.take(MAX_FEEDBACK_PHOTOS)
 
@@ -309,61 +308,58 @@ fun FeedbackSheet(
         scope.launch {
             val ok = withContext(Dispatchers.IO) {
                 try {
-                    val preparedPhotos = photosToSend.mapIndexedNotNull { idx, uri ->
-                        compressFeedbackPhoto(context, uri)?.let { bytes ->
-                            "foto_${idx + 1}" to bytes
+                    val photosArr = JSONArray()
+                    photosToSend.forEachIndexed { idx, uri ->
+                        compressFeedbackPhoto(context, uri)?.let { jpgBytes ->
+                            photosArr.put(
+                                JSONObject().apply {
+                                    put("name", "captura_${idx + 1}.jpg")
+                                    put("base64", Base64.encodeToString(jpgBytes, Base64.NO_WRAP))
+                                }
+                            )
                         }
                     }
-                    if (preparedPhotos.isEmpty()) {
-                        val encoded = fields.entries.joinToString("&") { (k, v) ->
-                            "${URLEncoder.encode(k, "UTF-8")}=${URLEncoder.encode(v, "UTF-8")}"
-                        }
-                        val conn = (URL(NETLIFY_FEEDBACK_ENDPOINT).openConnection() as HttpURLConnection).apply {
-                            requestMethod = "POST"
-                            connectTimeout = 12_000
-                            readTimeout = 12_000
-                            doOutput = true
-                            instanceFollowRedirects = true
-                            setRequestProperty("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
-                            setRequestProperty("Accept", "text/html,application/json")
-                        }
-                        conn.outputStream.use { it.write(encoded.toByteArray(Charsets.UTF_8)) }
-                        val code = conn.responseCode
-                        conn.disconnect()
-                        code in 200..399
+                    payloadJson.put("photos", photosArr)
+
+                    val bodyBytes = payloadJson.toString().toByteArray(Charsets.UTF_8)
+                    val conn = (URL(FEEDBACK_ENDPOINT).openConnection() as HttpURLConnection).apply {
+                        requestMethod = "POST"
+                        connectTimeout = 15_000
+                        readTimeout = 30_000
+                        doOutput = true
+                        useCaches = false
+                        instanceFollowRedirects = false
+                        setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                        setRequestProperty("Accept", "application/json")
+                    }
+                    conn.outputStream.use { it.write(bodyBytes) }
+                    val code = conn.responseCode
+                    val location = conn.getHeaderField("Location")
+                    val directBody = if (code in 200..299) {
+                        conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
                     } else {
-                        val boundary = "----SplashBoundary${System.currentTimeMillis()}"
-                        val conn = (URL(NETLIFY_FEEDBACK_ENDPOINT).openConnection() as HttpURLConnection).apply {
-                            requestMethod = "POST"
+                        ""
+                    }
+                    conn.disconnect()
+
+                    if (code in 301..303 && !location.isNullOrBlank()) {
+                        val redirConn = (URL(location).openConnection() as HttpURLConnection).apply {
+                            requestMethod = "GET"
                             connectTimeout = 15_000
-                            readTimeout = 28_000
-                            doOutput = true
-                            useCaches = false
+                            readTimeout = 20_000
                             instanceFollowRedirects = true
-                            setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
-                            setRequestProperty("Accept", "text/html,application/json")
+                            setRequestProperty("Accept", "application/json")
                         }
-                        DataOutputStream(conn.outputStream).use { dos ->
-                            fields.forEach { (k, v) ->
-                                dos.writeBytes("--$boundary\r\n")
-                                dos.writeBytes("Content-Disposition: form-data; name=\"$k\"\r\n")
-                                dos.writeBytes("Content-Type: text/plain; charset=UTF-8\r\n\r\n")
-                                dos.write(v.toByteArray(Charsets.UTF_8))
-                                dos.writeBytes("\r\n")
-                            }
-                            preparedPhotos.forEachIndexed { idx, (fieldName, jpgBytes) ->
-                                dos.writeBytes("--$boundary\r\n")
-                                dos.writeBytes("Content-Disposition: form-data; name=\"$fieldName\"; filename=\"captura_${idx + 1}.jpg\"\r\n")
-                                dos.writeBytes("Content-Type: image/jpeg\r\n\r\n")
-                                dos.write(jpgBytes)
-                                dos.writeBytes("\r\n")
-                            }
-                            dos.writeBytes("--$boundary--\r\n")
-                            dos.flush()
+                        val redirCode = redirConn.responseCode
+                        val redirBody = if (redirCode in 200..299) {
+                            redirConn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                        } else {
+                            ""
                         }
-                        val code = conn.responseCode
-                        conn.disconnect()
-                        code in 200..399
+                        redirConn.disconnect()
+                        redirCode in 200..299 && redirBody.contains("\"ok\":true")
+                    } else {
+                        code in 200..299 && directBody.contains("\"ok\":true")
                     }
                 } catch (_: Throwable) {
                     false
