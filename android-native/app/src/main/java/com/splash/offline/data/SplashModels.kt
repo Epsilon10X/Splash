@@ -123,7 +123,9 @@ data class DailyPriority(
     val title: String,
     val isDailyHabit: Boolean = false,
     val doneDateIso: String? = null,
-    val focusMinutes: Int = 25
+    val focusMinutes: Int = 25,
+    val isAppDailyGoal: Boolean = false,
+    val catalogGoalId: Int? = null
 ) {
     fun isDoneOn(todayIso: String): Boolean = !doneDateIso.isNullOrBlank() && doneDateIso == todayIso
 }
@@ -220,6 +222,8 @@ data class SplashUiState(
     val onboardingVersionSeen: Int = 0,
     val showOnboardingPreview: Boolean = false,
     val dailyGoalsConfirmedDayIso: String = "",
+    val dailyDiscoveryRerollsLeft: Int = 5,
+    val dailyAppCandidateIds: List<Int> = emptyList(),
     val dailyPriorities: List<DailyPriority> = emptyList(),
     val savedTimerRemainingSec: Map<String, Int> = emptyMap(),
     val catalog: List<GoalItem> = emptyList(),

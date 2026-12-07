@@ -261,6 +261,8 @@ fun SplashApp(
                             onSwitchBiome = { viewModel.switchBiome(it) },
                             onAddPriority = { title, isHabit, mins -> viewModel.addDailyPriority(title, isHabit, mins) },
                             onConfirmDailyGoals = { list, dayIso -> viewModel.confirmDailyGoalsSelection(list, dayIso) },
+                            onRerollDailyDiscovery = { slot -> viewModel.rerollDailyDiscoveryGoal(slot) },
+                            onConfirmDailyDiscovery = { personal, appGoals, dayIso -> viewModel.confirmDailyDiscovery(personal, appGoals, dayIso) },
                             onTogglePriority = { viewModel.toggleDailyPriority(it) },
                             onDeletePriority = { viewModel.deleteDailyPriority(it) },
                             onStartPriorityTimer = { viewModel.startPriorityTimer(it) },

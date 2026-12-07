@@ -100,10 +100,27 @@ class SplashViewModel(application: Application) : AndroidViewModel(application) 
         val genMed = st.catalog.firstOrNull { it.id == st.currentMediumIds.first && !it.isHidden }
             ?: st.catalog.firstOrNull { !it.isHidden && it.biomeExclusive == null && it.category == GoalCategory.MEDIO }
 
+        val validCandidates = st.dailyAppCandidateIds.filter { cid ->
+            st.catalog.any { !it.isHidden && it.id == cid }
+        }.distinct()
+        val ensuredCandidates = if (validCandidates.size >= 2) {
+            validCandidates.take(2)
+        } else {
+            val visible = st.catalog.filter { !it.isHidden }
+            val pick1 = validCandidates.firstOrNull()?.let { id -> visible.firstOrNull { it.id == id } }
+                ?: visible.filter { it.biomeExclusive == null && (it.category == GoalCategory.RAPIDO || it.category == GoalCategory.MEDIO) }.randomOrNull()
+                ?: visible.randomOrNull()
+            val pick2 = visible.filter { it.id != pick1?.id && (it.biomeExclusive == activeBiomeId || it.category == GoalCategory.MEDIO || it.category == GoalCategory.LARGO) }
+                .randomOrNull()
+                ?: visible.filter { it.id != pick1?.id }.randomOrNull()
+            listOfNotNull(pick1?.id, pick2?.id).distinct()
+        }
+
         updateAndPersist { cur ->
             cur.copy(
                 currentQuickIds = (genQuick?.id ?: 1) to (biomeQuick?.id ?: 101),
-                currentMediumIds = (genMed?.id ?: 21) to (biomeMed?.id ?: 102)
+                currentMediumIds = (genMed?.id ?: 21) to (biomeMed?.id ?: 102),
+                dailyAppCandidateIds = ensuredCandidates
             )
         }
     }
@@ -502,6 +519,8 @@ class SplashViewModel(application: Application) : AndroidViewModel(application) 
 
     fun deleteDailyPriority(priorityId: Long) {
         updateAndPersist { cur ->
+            val target = cur.dailyPriorities.firstOrNull { it.id == priorityId }
+            if (target?.isAppDailyGoal == true) return@updateAndPersist cur
             cur.copy(dailyPriorities = cur.dailyPriorities.filterNot { it.id == priorityId })
         }
     }
@@ -1424,6 +1443,122 @@ class SplashViewModel(application: Application) : AndroidViewModel(application) 
                     cur.lang,
                     "Metas de hoy listas (${merged.size}) · a por el día",
                     "Today's goals set (${merged.size}) · let's go"
+                )
+            )
+        }
+    }
+
+    fun rerollDailyDiscoveryGoal(slotIndex: Int) {
+        val st = _uiState.value
+        if (st.dailyDiscoveryRerollsLeft <= 0) {
+            showToast(
+                SplashStrings.t(
+                    st.lang,
+                    "Sin rerolls disponibles hoy (0/5)",
+                    "No rerolls left today (0/5)"
+                )
+            )
+            return
+        }
+        val currentIds = st.dailyAppCandidateIds
+        val pool = st.catalog.filter { !it.isHidden && it.id !in currentIds }
+        val fallbackPool = st.catalog.filter { !it.isHidden }
+        val sourcePool = if (pool.isNotEmpty()) pool else fallbackPool
+        if (sourcePool.isEmpty()) return
+
+        val nextIds = when {
+            slotIndex < 0 -> sourcePool.shuffled().take(2).map { it.id }.ifEmpty { currentIds }
+            slotIndex in currentIds.indices -> {
+                val otherIds = currentIds.filterIndexed { idx, _ -> idx != slotIndex }
+                val pick = sourcePool.filter { it.id !in otherIds }.randomOrNull() ?: sourcePool.random()
+                currentIds.mapIndexed { idx, old -> if (idx == slotIndex) pick.id else old }
+            }
+            else -> sourcePool.shuffled().take(2).map { it.id }
+        }.distinct()
+
+        triggerHaptic()
+        updateAndPersist { cur ->
+            cur.copy(
+                dailyAppCandidateIds = nextIds,
+                dailyDiscoveryRerollsLeft = (cur.dailyDiscoveryRerollsLeft - 1).coerceIn(0, 5)
+            )
+        }
+    }
+
+    fun confirmDailyDiscovery(
+        personalGoals: List<Triple<String, Boolean, Int>>,
+        appGoals: List<GoalItem>,
+        effectiveDayIso: String
+    ) {
+        val now = System.currentTimeMillis()
+        triggerHaptic()
+        updateAndPersist { cur ->
+            val todayIso = cur.todayDateIso.ifBlank { LocalDate.now().toString() }
+            val existingPersonalByLower = cur.dailyPriorities
+                .filter { !it.isAppDailyGoal }
+                .associateBy { it.title.trim().lowercase() }
+            val existingAppByCatalogId = cur.dailyPriorities
+                .filter { it.isAppDailyGoal && it.catalogGoalId != null }
+                .associateBy { it.catalogGoalId }
+
+            val mergedApp = appGoals.take(2).mapIndexed { idx, g ->
+                val prevApp = existingAppByCatalogId[g.id]
+                val mins = when (g.category) {
+                    GoalCategory.RAPIDO -> 5
+                    GoalCategory.MEDIO -> 15
+                    GoalCategory.LARGO -> 25
+                }
+                DailyPriority(
+                    id = prevApp?.id ?: (now + idx + 1L),
+                    title = g.displayShort(cur.lang),
+                    isDailyHabit = false,
+                    doneDateIso = prevApp?.doneDateIso?.takeIf { it == todayIso },
+                    focusMinutes = mins,
+                    isAppDailyGoal = true,
+                    catalogGoalId = g.id
+                )
+            }
+
+            val mergedPersonal = mutableListOf<DailyPriority>()
+            val incomingLower = personalGoals.map { it.first.trim().lowercase() }.toSet()
+            cur.dailyPriorities
+                .filter { !it.isAppDailyGoal }
+                .forEach { old ->
+                    val k = old.title.trim().lowercase()
+                    if (k in incomingLower || old.isDoneOn(todayIso)) {
+                        mergedPersonal.add(old)
+                    }
+                }
+            personalGoals.forEachIndexed { idx, (rawTitle, isHabit, mins) ->
+                val clean = rawTitle.trim().take(64)
+                val k = clean.lowercase()
+                if (clean.isNotEmpty() &&
+                    mergedPersonal.none { it.title.trim().lowercase() == k } &&
+                    mergedApp.none { it.title.trim().lowercase() == k }
+                ) {
+                    val prev = existingPersonalByLower[k]
+                    mergedPersonal.add(
+                        prev ?: DailyPriority(
+                            id = now + 100L + idx,
+                            title = clean,
+                            isDailyHabit = isHabit,
+                            doneDateIso = null,
+                            focusMinutes = mins.coerceIn(5, 90),
+                            isAppDailyGoal = false,
+                            catalogGoalId = null
+                        )
+                    )
+                }
+            }
+
+            val merged = (mergedApp + mergedPersonal).take(8)
+            cur.copy(
+                dailyPriorities = merged,
+                dailyGoalsConfirmedDayIso = effectiveDayIso,
+                toastMessage = SplashStrings.t(
+                    cur.lang,
+                    "Objetivos de hoy listos (${merged.size}) · a por el día",
+                    "Today's goals ready (${merged.size}) · let's go"
                 )
             )
         }

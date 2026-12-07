@@ -14,8 +14,8 @@ android {
         applicationId = "com.splash.offline"
         minSdk = 26
         targetSdk = 36
-        versionCode = 42
-        versionName = "2.1.3"
+        versionCode = 43
+        versionName = "2.1.4"
 
         vectorDrawables {
             useSupportLibrary = true

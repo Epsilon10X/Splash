@@ -152,6 +152,8 @@ fun TodayScreen(
     onSwitchBiome: (Int) -> Unit,
     onAddPriority: (String, Boolean, Int) -> Unit,
     onConfirmDailyGoals: (List<Triple<String, Boolean, Int>>, String) -> Unit = { _, _ -> },
+    onRerollDailyDiscovery: (Int) -> Unit = {},
+    onConfirmDailyDiscovery: (List<Triple<String, Boolean, Int>>, List<GoalItem>, String) -> Unit = { _, _, _ -> },
     onTogglePriority: (Long) -> Unit,
     onDeletePriority: (Long) -> Unit,
     onStartPriorityTimer: (DailyPriority) -> Unit,
@@ -299,247 +301,34 @@ fun TodayScreen(
             }
         }
 
-        // ONE Unified Material 3 Expressive 1.5 Segmented Switcher (Metas / Flash / 15m / Semanal)
-        val quickTone = GoalCardPalettes.expressiveTone(GoalCategory.RAPIDO, isDark)
-        val medTone = GoalCardPalettes.expressiveTone(GoalCategory.MEDIO, isDark)
-        val longTone = GoalCardPalettes.expressiveTone(GoalCategory.LARGO, isDark)
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            TimeBucketChip(
-                selected = state.timeBucket == TimeBucket.MY_GOALS,
-                onClick = { onSelectBucket(TimeBucket.MY_GOALS) },
-                icon = Icons.Rounded.AutoAwesome,
-                label = SplashStrings.t(state.lang, "Metas", "Goals"),
-                activeContainer = MaterialTheme.colorScheme.primaryContainer,
-                activeContent = MaterialTheme.colorScheme.onPrimaryContainer,
-                modifier = Modifier.weight(1.08f)
-            )
-            TimeBucketChip(
-                selected = state.timeBucket == TimeBucket.QUICK_2M,
-                onClick = { onSelectBucket(TimeBucket.QUICK_2M) },
-                icon = Icons.Rounded.Bolt,
-                label = "Flash",
-                activeContainer = quickTone.pillBg,
-                activeContent = quickTone.pillFg,
-                modifier = Modifier.weight(0.96f)
-            )
-            TimeBucketChip(
-                selected = state.timeBucket == TimeBucket.MEDIUM_15M,
-                onClick = { onSelectBucket(TimeBucket.MEDIUM_15M) },
-                icon = Icons.Rounded.Timer,
-                label = "15m",
-                activeContainer = medTone.pillBg,
-                activeContent = medTone.pillFg,
-                modifier = Modifier.weight(0.88f)
-            )
-            TimeBucketChip(
-                selected = state.timeBucket == TimeBucket.WEEKLY,
-                onClick = { onSelectBucket(TimeBucket.WEEKLY) },
-                icon = Icons.Rounded.LocalFireDepartment,
-                label = SplashStrings.t(state.lang, "Semana", "Week"),
-                activeContainer = longTone.pillBg,
-                activeContent = longTone.pillFg,
-                modifier = Modifier.weight(1.08f)
-            )
-        }
+        // Daily Discovery & Goals Menu ("Hoy · Nombre" only)
+        DailyDiscoveryButton(
+            lang = state.lang,
+            userName = state.userName,
+            needsDiscovery = needsDailyGoalsCheckIn,
+            rerollsLeft = state.dailyDiscoveryRerollsLeft,
+            onOpenDiscovery = { showGoalsPicker = true }
+        )
 
-        // Deck Status Row + Reroll (only for catalog buckets)
-        if (state.timeBucket != TimeBucket.MY_GOALS) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                val statusText = when (state.timeBucket) {
-                    TimeBucket.MY_GOALS -> ""
-                    TimeBucket.QUICK_2M -> SplashStrings.t(
-                        state.lang,
-                        "Flash (2 min) · Bioma hoy: ${state.quickUsedToday.coerceAtMost(2)}/2 (+3 pts)",
-                        "Flash (2 min) · Biome today: ${state.quickUsedToday.coerceAtMost(2)}/2 (+3 pts)"
-                    )
-                    TimeBucket.MEDIUM_15M -> SplashStrings.t(
-                        state.lang,
-                        "15 min · Bioma hoy: ${state.mediumUsedToday.coerceAtMost(1)}/1 (+5 pts)",
-                        "15 min · Biome today: ${state.mediumUsedToday.coerceAtMost(1)}/1 (+5 pts)"
-                    )
-                    TimeBucket.WEEKLY -> SplashStrings.t(
-                        state.lang,
-                        "Semanal · Bioma esta semana: ${state.weeklyUsedThisWeek.coerceAtMost(4)}/4 (+6 pts)",
-                        "Weekly · Biome this week: ${state.weeklyUsedThisWeek.coerceAtMost(4)}/4 (+6 pts)"
-                    )
-                }
-                Text(
-                    text = statusText,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                IconButton(onClick = onReroll, modifier = Modifier.size(34.dp)) {
-                    Icon(
-                        imageVector = Icons.Rounded.Refresh,
-                        contentDescription = SplashStrings.t(state.lang, "Nuevas sugerencias", "New suggestions"),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
+        DailyPrioritiesCard(
+            lang = state.lang,
+            userName = state.userName,
+            todayIso = state.todayDateIso.ifBlank { LocalDate.now().toString() },
+            priorities = state.dailyPriorities,
+            onOpenAdd = { showGoalsPicker = true },
+            onQuickAdd = { title, isHabit -> onAddPriority(title, isHabit, 25) },
+            onToggle = onTogglePriority,
+            onDelete = onDeletePriority,
+            onStartTimer = onStartPriorityTimer
+        )
 
-        // Animated Mission Deck
-        AnimatedContent(
-            targetState = state.timeBucket,
-            transitionSpec = {
-                fadeIn(spring(stiffness = Spring.StiffnessMediumLow)) togetherWith
-                    fadeOut(spring(stiffness = Spring.StiffnessMedium))
-            },
-            label = "deck"
-        ) { bucket ->
-            when (bucket) {
-                TimeBucket.MY_GOALS -> {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        AnimatedVisibility(
-                            visible = needsDailyGoalsCheckIn,
-                            enter = expandVertically() + fadeIn(),
-                            exit = shrinkVertically() + fadeOut()
-                        ) {
-                            MorningGoalsBanner(
-                                lang = state.lang,
-                                userName = state.userName,
-                                onOpenPicker = { showGoalsPicker = true }
-                            )
-                        }
-                        DailyPrioritiesCard(
-                            lang = state.lang,
-                            userName = state.userName,
-                            todayIso = state.todayDateIso.ifBlank { LocalDate.now().toString() },
-                            priorities = state.dailyPriorities,
-                            onOpenAdd = { showGoalsPicker = true },
-                            onQuickAdd = { title, isHabit -> onAddPriority(title, isHabit, 25) },
-                            onToggle = onTogglePriority,
-                            onDelete = onDeletePriority,
-                            onStartTimer = onStartPriorityTimer
-                        )
-                    }
-                }
-
-                TimeBucket.QUICK_2M -> {
-                    if (state.quickUsedToday >= 2) {
-                        val extraGoal = state.extraQuickGoalId?.let { id -> state.catalog.firstOrNull { it.id == id } }
-                        if (extraGoal != null) {
-                            ExtraGoalCard(
-                                state = state,
-                                goal = extraGoal,
-                                onRerollExtra = { onRequestExtraGoal(TimeBucket.QUICK_2M) },
-                                onDismiss = { onDismissExtraGoal(TimeBucket.QUICK_2M) },
-                                onComplete = { onStartGoal(extraGoal, false, true, false) }
-                            )
-                        } else {
-                            CompletedDailyBanner(
-                                state = state,
-                                title = SplashStrings.t(state.lang, "Objetivos Flash Completados (2/2)", "Flash Goals Completed (2/2)"),
-                                subtitle = SplashStrings.t(
-                                    state.lang,
-                                    "Ya completaste tus Flash de hoy. Si haces objetivos extra siguen sumando (+1 pt al bioma) y cuentan para tu racha.",
-                                    "You finished today's Flash goals. Extra goals still earn +1 biome pt and count for your streak."
-                                ),
-                                onDoExtra = { onRequestExtraGoal(TimeBucket.QUICK_2M) },
-                                onOpenCatalog = onOpenCatalog
-                            )
-                        }
-                    } else {
-                        val biomeGoal = state.catalog.firstOrNull { it.id == state.currentQuickIds.second }
-                        val genGoal = state.catalog.firstOrNull { it.id == state.currentQuickIds.first }
-                        TwoMissionDeckRow(
-                            state = state,
-                            biomeGoal = biomeGoal,
-                            generalGoal = genGoal,
-                            onStartGoal = onStartGoal
-                        )
-                    }
-                }
-
-                TimeBucket.MEDIUM_15M -> {
-                    if (state.mediumUsedToday >= 1) {
-                        val extraGoal = state.extraMediumGoalId?.let { id -> state.catalog.firstOrNull { it.id == id } }
-                        if (extraGoal != null) {
-                            ExtraGoalCard(
-                                state = state,
-                                goal = extraGoal,
-                                onRerollExtra = { onRequestExtraGoal(TimeBucket.MEDIUM_15M) },
-                                onDismiss = { onDismissExtraGoal(TimeBucket.MEDIUM_15M) },
-                                onComplete = { onStartGoal(extraGoal, false, true, false) }
-                            )
-                        } else {
-                            CompletedDailyBanner(
-                                state = state,
-                                title = SplashStrings.t(state.lang, "Objetivo Medio Completado (1/1)", "Medium Goal Completed (1/1)"),
-                                subtitle = SplashStrings.t(
-                                    state.lang,
-                                    "Ya completaste tu objetivo Medio de hoy. Si haces objetivos extra siguen sumando (+2 pts al bioma) y cuentan para tu racha.",
-                                    "You finished today's Medium goal. Extra goals still earn +2 biome pts and count for your streak."
-                                ),
-                                onDoExtra = { onRequestExtraGoal(TimeBucket.MEDIUM_15M) },
-                                onOpenCatalog = onOpenCatalog
-                            )
-                        }
-                    } else {
-                        val biomeGoal = state.catalog.firstOrNull { it.id == state.currentMediumIds.second }
-                        val genGoal = state.catalog.firstOrNull { it.id == state.currentMediumIds.first }
-                        TwoMissionDeckRow(
-                            state = state,
-                            biomeGoal = biomeGoal,
-                            generalGoal = genGoal,
-                            onStartGoal = onStartGoal
-                        )
-                    }
-                }
-
-                TimeBucket.WEEKLY -> {
-                    if (state.weeklyUsedThisWeek >= 4) {
-                        val extraGoal = state.extraWeeklyGoalId?.let { id -> state.catalog.firstOrNull { it.id == id } }
-                        if (extraGoal != null) {
-                            ExtraGoalCard(
-                                state = state,
-                                goal = extraGoal,
-                                onRerollExtra = { onRequestExtraGoal(TimeBucket.WEEKLY) },
-                                onDismiss = { onDismissExtraGoal(TimeBucket.WEEKLY) },
-                                onComplete = { onStartGoal(extraGoal, false, true, false) }
-                            )
-                        } else {
-                            CompletedDailyBanner(
-                                state = state,
-                                title = SplashStrings.t(state.lang, "Objetivos Semanales Completados (4/4)", "Weekly Goals Completed (4/4)"),
-                                subtitle = SplashStrings.t(
-                                    state.lang,
-                                    "Ya completaste tus 4 objetivos semanales de esta semana. Si haces objetivos extra siguen sumando (+2 pts al bioma) y cuentan para tu racha.",
-                                    "You finished your 4 weekly goals this week. Extra goals still earn +2 biome pts and count for your streak."
-                                ),
-                                onDoExtra = { onRequestExtraGoal(TimeBucket.WEEKLY) },
-                                onOpenCatalog = onOpenCatalog
-                            )
-                        }
-                    } else {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            state.currentWeeklyIds.mapNotNull { id -> state.catalog.firstOrNull { it.id == id } }
-                                .forEach { goal ->
-                                    WeeklyGoalCard(
-                                        state = state,
-                                        goal = goal,
-                                        onPhoto = { onPhotoGoal(goal, false, false) },
-                                        onComplete = { onStartGoal(goal, false, false, false) }
-                                    )
-                                }
-                        }
-                    }
-                }
-            }
-        }
         if (showGoalsPicker) {
-            DailyGoalsPickerDialog(
+            DailyDiscoveryDialog(
                 state = state,
                 onDismiss = { showGoalsPicker = false },
-                onConfirm = { picked ->
-                    onConfirmDailyGoals(picked, effectiveGoalDayIso)
+                onRerollSlot = onRerollDailyDiscovery,
+                onConfirm = { personal, appGoals ->
+                    onConfirmDailyDiscovery(personal, appGoals, effectiveGoalDayIso)
                     showGoalsPicker = false
                 }
             )
@@ -2335,9 +2124,9 @@ private fun DailyPrioritiesCard(
                         .fillMaxWidth()
                         .height(48.dp)
                 ) {
-                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text(SplashStrings.t(lang, "Elegir mis metas de hoy", "Pick my goals for today"), fontWeight = FontWeight.ExtraBold)
+                    Text(SplashStrings.t(lang, "Descubrir tus objetivos", "Discover your goals"), fontWeight = FontWeight.ExtraBold)
                 }
             } else {
                 // Material 3 Expressive Segmented List with spring morphing to pill on completion
@@ -2416,7 +2205,20 @@ private fun DailyPrioritiesCard(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                                     ) {
-                                        if (item.isDailyHabit) {
+                                        if (item.isAppDailyGoal) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.AutoAwesome,
+                                                contentDescription = null,
+                                                tint = rowFg.copy(alpha = 0.90f),
+                                                modifier = Modifier.size(12.dp)
+                                            )
+                                            Text(
+                                                text = SplashStrings.t(lang, "Reto Splash · ${item.focusMinutes}m · +5 pts", "Splash goal · ${item.focusMinutes}m · +5 pts"),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = rowFg.copy(alpha = 0.85f)
+                                            )
+                                        } else if (item.isDailyHabit) {
                                             Icon(
                                                 imageVector = Icons.Rounded.Repeat,
                                                 contentDescription = null,
@@ -2457,16 +2259,18 @@ private fun DailyPrioritiesCard(
                                     }
                                 }
 
-                                IconButton(
-                                    onClick = { onDelete(item.id) },
-                                    modifier = Modifier.size(28.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Close,
-                                        contentDescription = SplashStrings.t(lang, "Eliminar", "Delete"),
-                                        tint = rowFg.copy(alpha = 0.65f),
-                                        modifier = Modifier.size(16.dp)
-                                    )
+                                if (!item.isAppDailyGoal) {
+                                    IconButton(
+                                        onClick = { onDelete(item.id) },
+                                        modifier = Modifier.size(28.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = SplashStrings.t(lang, "Eliminar", "Delete"),
+                                            tint = rowFg.copy(alpha = 0.65f),
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -2478,40 +2282,57 @@ private fun DailyPrioritiesCard(
 }
 
 @Composable
-private fun MorningGoalsBanner(
+private fun DailyDiscoveryButton(
     lang: AppLanguage,
     userName: String,
-    onOpenPicker: () -> Unit
+    needsDiscovery: Boolean,
+    rerollsLeft: Int,
+    onOpenDiscovery: () -> Unit
 ) {
     val isDark = GoalCardPalettes.isSplashDarkTheme()
-    val pulseTransition = rememberInfiniteTransition(label = "morningPulse")
+    val pulseTransition = rememberInfiniteTransition(label = "discoveryPulse")
     val pulseScale by pulseTransition.animateFloat(
         initialValue = 1.0f,
-        targetValue = 1.12f,
+        targetValue = if (needsDiscovery) 1.12f else 1.04f,
         animationSpec = infiniteRepeatable(
-            animation = tween(1400, easing = FastOutSlowInEasing),
+            animation = tween(1350, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
-        label = "sunScale"
+        label = "sparkleScale"
     )
     val bannerBrush = if (isDark) {
-        Brush.linearGradient(listOf(Color(0xFF2D210E), Color(0xFF142B1D)))
+        if (needsDiscovery) {
+            Brush.linearGradient(listOf(Color(0xFF133322), Color(0xFF2B2210)))
+        } else {
+            Brush.linearGradient(listOf(Color(0xFF12231B), Color(0xFF1A222E)))
+        }
     } else {
-        Brush.linearGradient(listOf(Color(0xFFFFE9C6), Color(0xFFD8F3DC)))
+        if (needsDiscovery) {
+            Brush.linearGradient(listOf(Color(0xFFD2F3DA), Color(0xFFFFEAC7)))
+        } else {
+            Brush.linearGradient(listOf(Color(0xFFE3F4E7), Color(0xFFEAF0FB)))
+        }
     }
-    val titleFg = if (isDark) Color(0xFFFFE0A8) else Color(0xFF4A2B04)
-    val subFg = if (isDark) Color(0xFFD9E6D8) else Color(0xFF29442E)
-    val nameSuffix = userName.trim().takeIf { it.isNotEmpty() }?.let { ", $it" } ?: ""
+    val titleFg = if (isDark) Color(0xFFEAF8EE) else Color(0xFF12361D)
+    val subFg = if (isDark) Color(0xFFBBD2C2) else Color(0xFF2E5138)
+    val cleanName = userName.trim()
 
     Surface(
-        shape = RoundedCornerShape(26.dp),
+        shape = RoundedCornerShape(28.dp),
         color = Color.Transparent,
-        border = BorderStroke(1.3.dp, Color(0xFFE59A3C).copy(alpha = if (isDark) 0.55f else 0.45f)),
+        border = BorderStroke(
+            width = if (needsDiscovery) 1.5.dp else 1.dp,
+            color = if (needsDiscovery) {
+                MaterialTheme.colorScheme.primary.copy(alpha = if (isDark) 0.65f else 0.55f)
+            } else {
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+            }
+        ),
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(26.dp))
+            .clip(RoundedCornerShape(28.dp))
             .background(bannerBrush)
-            .clickable(onClick = onOpenPicker)
+            .clickable(onClick = onOpenDiscovery)
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -2520,9 +2341,9 @@ private fun MorningGoalsBanner(
         ) {
             Surface(
                 shape = CircleShape,
-                color = Color(0xFFE59A3C),
+                color = if (needsDiscovery) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer,
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(46.dp)
                     .graphicsLayer {
                         scaleX = pulseScale
                         scaleY = pulseScale
@@ -2530,37 +2351,53 @@ private fun MorningGoalsBanner(
             ) {
                 Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                     Icon(
-                        imageVector = Icons.Rounded.WbSunny,
+                        imageVector = Icons.Rounded.AutoAwesome,
                         contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(24.dp)
+                        tint = if (needsDiscovery) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.size(23.dp)
                     )
                 }
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = SplashStrings.t(lang, "Nuevo día$nameSuffix · 06:00", "New day$nameSuffix · 6:00 AM"),
+                    text = if (cleanName.isNotEmpty() && needsDiscovery) {
+                        SplashStrings.t(lang, "Descubrir tus objetivos, $cleanName", "Discover your goals, $cleanName")
+                    } else {
+                        SplashStrings.t(lang, "Descubrir tus objetivos", "Discover your goals")
+                    },
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.ExtraBold,
                     color = titleFg
                 )
                 Text(
-                    text = SplashStrings.t(
-                        lang,
-                        "Elige tus 3 metas de hoy (de la app o tuyas) para arrancar con foco.",
-                        "Pick your 3 goals for today (from Splash or your own) to start strong."
-                    ),
+                    text = if (needsDiscovery) {
+                        SplashStrings.t(
+                            lang,
+                            "2 retos diarios de Splash ($rerollsLeft/5 rerolls) + mínimo 1 meta tuya",
+                            "2 daily Splash goals ($rerollsLeft/5 rerolls) + at least 1 own goal"
+                        )
+                    } else {
+                        SplashStrings.t(
+                            lang,
+                            "Retos de hoy activos · te quedan $rerollsLeft/5 rerolls",
+                            "Today's goals active · $rerollsLeft/5 rerolls left"
+                        )
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = subFg
                 )
             }
             Button(
-                onClick = onOpenPicker,
+                onClick = onOpenDiscovery,
                 shapes = ButtonDefaults.shapes(),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
             ) {
                 Text(
-                    text = SplashStrings.t(lang, "Elegir", "Pick"),
+                    text = if (needsDiscovery) {
+                        SplashStrings.t(lang, "Descubrir", "Discover")
+                    } else {
+                        SplashStrings.t(lang, "Ajustar", "Adjust")
+                    },
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.ExtraBold
                 )
@@ -2570,39 +2407,42 @@ private fun MorningGoalsBanner(
 }
 
 @Composable
-private fun DailyGoalsPickerDialog(
+private fun DailyDiscoveryDialog(
     state: SplashUiState,
     onDismiss: () -> Unit,
-    onConfirm: (List<Triple<String, Boolean, Int>>) -> Unit
+    onRerollSlot: (Int) -> Unit,
+    onConfirm: (List<Triple<String, Boolean, Int>>, List<GoalItem>) -> Unit
 ) {
     val lang = state.lang
-    var suggestionSeed by remember { mutableStateOf(0) }
+    val isDark = GoalCardPalettes.isSplashDarkTheme()
     var customInput by remember { mutableStateOf("") }
     var customIsHabit by remember { mutableStateOf(false) }
     var customFocusMin by remember { mutableStateOf(25) }
 
-    // Initial selected list: pre-populate existing daily priorities so user can keep, uncheck, or add more
-    var selectedItems by remember {
+    val appCandidates = remember(state.catalog, state.dailyAppCandidateIds) {
+        val picked = state.dailyAppCandidateIds.mapNotNull { id ->
+            state.catalog.firstOrNull { !it.isHidden && it.id == id }
+        }
+        if (picked.size >= 2) picked.take(2)
+        else {
+            val extra = state.catalog.filter { !it.isHidden && it.id !in picked.map { p -> p.id } }
+            (picked + extra).take(2)
+        }
+    }
+
+    var personalItems by remember {
         mutableStateOf(
-            state.dailyPriorities.map { Triple(it.title, it.isDailyHabit, it.focusMinutes) }
+            state.dailyPriorities
+                .filter { !it.isAppDailyGoal }
+                .map { Triple(it.title, it.isDailyHabit, it.focusMinutes) }
         )
     }
 
-    val appSuggestions = remember(state.catalog, state.activeBiome.id, suggestionSeed, lang) {
-        val pool = state.catalog.filter { !it.isHidden }
-        val rotated = if (pool.isEmpty()) emptyList() else {
-            val shift = (suggestionSeed * 6) % pool.size
-            (pool.drop(shift) + pool.take(shift))
-        }
-        rotated.take(6).map { g ->
-            val mins = when (g.category) {
-                GoalCategory.RAPIDO -> 5
-                GoalCategory.MEDIO -> 15
-                GoalCategory.LARGO -> 25
-            }
-            g.displayShort(lang) to mins
-        }
-    }
+    val pendingClean = customInput.trim()
+    val hasPendingValid = pendingClean.isNotEmpty() &&
+        personalItems.none { it.first.equals(pendingClean, ignoreCase = true) }
+    val personalCountEffective = personalItems.size + if (hasPendingValid) 1 else 0
+    val canConfirm = personalCountEffective >= 1 && appCandidates.isNotEmpty()
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
@@ -2624,15 +2464,15 @@ private fun DailyGoalsPickerDialog(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = SplashStrings.t(lang, "Tus metas de hoy", "Your goals for today"),
+                            text = SplashStrings.t(lang, "Descubre tus objetivos", "Discover your goals"),
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.ExtraBold
                         )
                         Text(
                             text = SplashStrings.t(
                                 lang,
-                                "Puedes seleccionar varias (recomendado 3) o añadir las tuyas.",
-                                "Pick multiple (3 recommended) or add your own."
+                                "2 retos obligatorios de Splash + mínimo 1 objetivo tuyo.",
+                                "2 mandatory Splash goals + at least 1 goal of your own."
                             ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -2640,56 +2480,171 @@ private fun DailyGoalsPickerDialog(
                     }
                     Surface(
                         shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primaryContainer
+                        color = if (state.dailyDiscoveryRerollsLeft > 0) {
+                            MaterialTheme.colorScheme.tertiaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHighest
+                        }
                     ) {
                         Text(
-                            text = "${selectedItems.size}/3+",
-                            style = MaterialTheme.typography.labelLarge,
+                            text = "${state.dailyDiscoveryRerollsLeft}/5 rerolls",
+                            style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.ExtraBold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            color = if (state.dailyDiscoveryRerollsLeft > 0) {
+                                MaterialTheme.colorScheme.onTertiaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                         )
                     }
                 }
 
-                // Selected items summary chips (tap to remove)
-                if (selectedItems.isNotEmpty()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            text = SplashStrings.t(lang, "Seleccionadas para hoy (${selectedItems.size})", "Selected for today (${selectedItems.size})"),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                // Part A: 2 Mandatory Daily Splash Goals (Segmented List)
+                Text(
+                    text = SplashStrings.t(lang, "2 retos diarios de Splash (obligatorios)", "2 daily Splash goals (mandatory)"),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    appCandidates.forEachIndexed { idx, goal ->
+                        val topR = if (idx == 0) 22.dp else 7.dp
+                        val botR = if (idx == appCandidates.lastIndex) 22.dp else 7.dp
+                        val tone = GoalCardPalettes.expressiveTone(goal.category, isDark)
+                        val durLabel = when (goal.category) {
+                            GoalCategory.RAPIDO -> "2–5 min"
+                            GoalCategory.MEDIO -> "15 min"
+                            GoalCategory.LARGO -> SplashStrings.t(lang, "25 min · reto profundo", "25 min · deep goal")
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(
+                                topStart = topR,
+                                topEnd = topR,
+                                bottomStart = botR,
+                                bottomEnd = botR
+                            ),
+                            color = tone.container,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            selectedItems.forEach { entry ->
-                                FilterChip(
-                                    selected = true,
-                                    onClick = {
-                                        selectedItems = selectedItems.filterNot {
-                                            it.first.equals(entry.first, ignoreCase = true)
-                                        }
-                                    },
-                                    leadingIcon = {
-                                        Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(15.dp))
-                                    },
-                                    trailingIcon = {
-                                        Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(14.dp))
-                                    },
-                                    label = { Text(entry.first, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                                )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp)
+                            ) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = tone.pillBg,
+                                    modifier = Modifier.size(30.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(
+                                            text = "${idx + 1}",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = tone.pillFg
+                                        )
+                                    }
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = goal.displayShort(lang),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = tone.onContainer,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "${goal.displaySub(lang)} · $durLabel",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = tone.onContainer.copy(alpha = 0.78f)
+                                    )
+                                }
+                                FilledTonalIconButton(
+                                    onClick = { onRerollSlot(idx) },
+                                    enabled = state.dailyDiscoveryRerollsLeft > 0,
+                                    modifier = Modifier.size(34.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Refresh,
+                                        contentDescription = SplashStrings.t(lang, "Cambiar reto (reroll)", "Reroll goal"),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
                             }
                         }
                     }
                 }
 
-                // Add custom goal inline (does NOT close dialog, lets user add multiple!)
+                // Part B: User's own goals (minimum 1)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = SplashStrings.t(lang, "Tus metas propias (mínimo 1)", "Your own goals (minimum 1)"),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Surface(
+                        shape = CircleShape,
+                        color = if (personalCountEffective >= 1) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.errorContainer
+                        }
+                    ) {
+                        Text(
+                            text = if (personalCountEffective >= 1) {
+                                SplashStrings.t(lang, "$personalCountEffective añadida(s)", "$personalCountEffective added")
+                            } else {
+                                SplashStrings.t(lang, "0/1 mín.", "0/1 min.")
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = if (personalCountEffective >= 1) {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onErrorContainer
+                            },
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+
+                if (personalItems.isNotEmpty()) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        personalItems.forEach { entry ->
+                            FilterChip(
+                                selected = true,
+                                onClick = {
+                                    personalItems = personalItems.filterNot {
+                                        it.first.equals(entry.first, ignoreCase = true)
+                                    }
+                                },
+                                leadingIcon = {
+                                    Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(15.dp))
+                                },
+                                trailingIcon = {
+                                    Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(14.dp))
+                                },
+                                label = { Text(entry.first, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                            )
+                        }
+                    }
+                }
+
+                // Add custom goal inline
                 Surface(
-                    shape = RoundedCornerShape(20.dp),
+                    shape = RoundedCornerShape(22.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -2707,17 +2662,17 @@ private fun DailyGoalsPickerDialog(
                                 onValueChange = { customInput = it.take(64) },
                                 singleLine = true,
                                 shape = RoundedCornerShape(16.dp),
-                                label = { Text(SplashStrings.t(lang, "Añade una meta tuya", "Add your own goal")) },
+                                label = { Text(SplashStrings.t(lang, "Añade tu objetivo", "Add your own goal")) },
                                 placeholder = { Text(SplashStrings.t(lang, "Ej. Entrenar, estudiar, facturas...", "e.g. Workout, study, invoices...")) },
                                 modifier = Modifier.weight(1f)
                             )
                             FilledTonalIconButton(
                                 onClick = {
                                     val clean = customInput.trim()
-                                    if (clean.isNotEmpty() && selectedItems.size < 8 &&
-                                        selectedItems.none { it.first.equals(clean, ignoreCase = true) }
+                                    if (clean.isNotEmpty() && personalItems.size < 6 &&
+                                        personalItems.none { it.first.equals(clean, ignoreCase = true) }
                                     ) {
-                                        selectedItems = selectedItems + Triple(clean, customIsHabit, customFocusMin)
+                                        personalItems = personalItems + Triple(clean, customIsHabit, customFocusMin)
                                         customInput = ""
                                     }
                                 },
@@ -2749,46 +2704,36 @@ private fun DailyGoalsPickerDialog(
                     }
                 }
 
-                // Suggestions from Splash's own catalog
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = SplashStrings.t(lang, "Sugerencias de Splash", "Suggestions from Splash"),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                // Quick personal starter ideas
+                val quickPersonalStarters = if (lang == AppLanguage.EN) {
+                    listOf(
+                        Triple("Work on my project", false, 25),
+                        Triple("Workout 30 min", true, 30),
+                        Triple("Read 15 min", true, 15)
                     )
-                    IconButton(
-                        onClick = { suggestionSeed += 1 },
-                        modifier = Modifier.size(30.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Refresh,
-                            contentDescription = SplashStrings.t(lang, "Otras sugerencias", "More suggestions"),
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
+                } else {
+                    listOf(
+                        Triple("Avanzar mi proyecto", false, 25),
+                        Triple("Entrenar 30 min", true, 30),
+                        Triple("Leer 15 min", true, 15)
+                    )
                 }
-
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    appSuggestions.forEach { (title, mins) ->
-                        val isSel = selectedItems.any { it.first.equals(title, ignoreCase = true) }
+                    quickPersonalStarters.forEach { (title, isHabit, mins) ->
+                        val isSel = personalItems.any { it.first.equals(title, ignoreCase = true) }
                         ToggleButton(
                             checked = isSel,
                             onCheckedChange = { checked ->
-                                selectedItems = if (!checked) {
-                                    selectedItems.filterNot { it.first.equals(title, ignoreCase = true) }
-                                } else if (selectedItems.size < 8) {
-                                    selectedItems + Triple(title, false, mins)
+                                personalItems = if (!checked) {
+                                    personalItems.filterNot { it.first.equals(title, ignoreCase = true) }
+                                } else if (personalItems.size < 6) {
+                                    personalItems + Triple(title, isHabit, mins)
                                 } else {
-                                    selectedItems
+                                    personalItems
                                 }
                             },
                             colors = ToggleButtonDefaults.colors(
@@ -2823,23 +2768,24 @@ private fun DailyGoalsPickerDialog(
                     }
                     Button(
                         onClick = {
-                            val pendingCustom = customInput.trim()
-                            val finalList = if (pendingCustom.isNotEmpty() &&
-                                selectedItems.none { it.first.equals(pendingCustom, ignoreCase = true) }
-                            ) {
-                                (selectedItems + Triple(pendingCustom, customIsHabit, customFocusMin)).take(8)
+                            val finalPersonal = if (hasPendingValid) {
+                                (personalItems + Triple(pendingClean, customIsHabit, customFocusMin)).take(6)
                             } else {
-                                selectedItems
+                                personalItems
                             }
-                            onConfirm(finalList)
+                            onConfirm(finalPersonal, appCandidates)
                         },
-                        enabled = selectedItems.isNotEmpty() || customInput.trim().isNotEmpty(),
+                        enabled = canConfirm,
                         shapes = ButtonDefaults.shapes(),
-                        modifier = Modifier.weight(1.45f)
+                        modifier = Modifier.weight(1.55f)
                     ) {
-                        val count = selectedItems.size + if (customInput.trim().isNotEmpty() && selectedItems.none { it.first.equals(customInput.trim(), ignoreCase = true) }) 1 else 0
+                        val totalPicked = appCandidates.size + personalCountEffective
                         Text(
-                            text = SplashStrings.t(lang, "Fijar metas ($count)", "Set goals ($count)"),
+                            text = if (canConfirm) {
+                                SplashStrings.t(lang, "Activar hoy ($totalPicked)", "Activate today ($totalPicked)")
+                            } else {
+                                SplashStrings.t(lang, "Añade 1 meta tuya", "Add 1 own goal")
+                            },
                             fontWeight = FontWeight.ExtraBold
                         )
                     }

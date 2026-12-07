@@ -254,20 +254,57 @@ class SplashRepository(private val context: Context) {
                     val po = pArr.optJSONObject(i) ?: continue
                     val title = po.optString("title", "").trim()
                     if (title.isEmpty()) continue
+                    val isAppDaily = po.optBoolean("isAppDailyGoal", false)
+                    // Start each new day fresh for the 2 mandatory Splash goals
+                    if (isAppDaily && !sameDay) continue
                     val isHabit = po.optBoolean("isDailyHabit", false)
                     val doneIso = po.optString("doneDateIso", "").ifBlank { null }
                     // Auto-clear yesterday's completed one-off tasks each morning
                     if (!isHabit && doneIso != null && doneIso != todayIso) continue
+                    val catGoalId = po.optInt("catalogGoalId", -1).takeIf { it > 0 }
                     priorities.add(
                         DailyPriority(
                             id = po.optLong("id", System.currentTimeMillis() + i),
                             title = title,
                             isDailyHabit = isHabit,
                             doneDateIso = if (doneIso == todayIso) todayIso else null,
-                            focusMinutes = po.optInt("focusMinutes", 25).coerceIn(5, 90)
+                            focusMinutes = po.optInt("focusMinutes", 25).coerceIn(5, 90),
+                            isAppDailyGoal = isAppDaily,
+                            catalogGoalId = catGoalId
                         )
                     )
                 }
+            }
+
+            val discoveryRerollsLeft = if (sameDay) {
+                o.optInt("dailyDiscoveryRerollsLeft", 5).coerceIn(0, 5)
+            } else {
+                5
+            }
+            val savedCandidateIds = mutableListOf<Int>()
+            if (sameDay) {
+                o.optJSONArray("dailyAppCandidateIds")?.let { cArr ->
+                    for (i in 0 until cArr.length()) {
+                        val cid = cArr.optInt(i, -1)
+                        if (cid > 0 && mergedCatalog.any { !it.isHidden && it.id == cid } && cid !in savedCandidateIds) {
+                            savedCandidateIds.add(cid)
+                        }
+                    }
+                }
+            }
+            val dailyAppCandidates = if (savedCandidateIds.size >= 2) {
+                savedCandidateIds.take(2)
+            } else {
+                val visible = mergedCatalog.filter { !it.isHidden }
+                val firstPick = visible.filter { it.biomeExclusive == null && (it.category == GoalCategory.RAPIDO || it.category == GoalCategory.MEDIO) }
+                    .randomOrNull()
+                    ?: visible.randomOrNull()
+                val secondPool = visible.filter { g ->
+                    g.id != firstPick?.id && (g.biomeExclusive == activeBiomeId || g.category == GoalCategory.MEDIO || g.category == GoalCategory.LARGO)
+                }
+                val secondPick = secondPool.randomOrNull()
+                    ?: visible.filter { it.id != firstPick?.id }.randomOrNull()
+                listOfNotNull(firstPick?.id, secondPick?.id).distinct()
             }
 
             val onboardingVersionSeen = o.optInt("onboardingVersionSeen", 0)
@@ -303,6 +340,8 @@ class SplashRepository(private val context: Context) {
                 hasCompletedOnboarding = hasCompletedOnboarding,
                 onboardingVersionSeen = onboardingVersionSeen,
                 dailyGoalsConfirmedDayIso = o.optString("dailyGoalsConfirmedDayIso", ""),
+                dailyDiscoveryRerollsLeft = discoveryRerollsLeft,
+                dailyAppCandidateIds = dailyAppCandidates,
                 dailyPriorities = priorities,
                 savedTimerRemainingSec = savedTimers,
                 catalog = mergedCatalog,
@@ -342,6 +381,8 @@ class SplashRepository(private val context: Context) {
         o.put("hasCompletedOnboarding", state.hasCompletedOnboarding)
         o.put("onboardingVersionSeen", state.onboardingVersionSeen)
         o.put("dailyGoalsConfirmedDayIso", state.dailyGoalsConfirmedDayIso)
+        o.put("dailyDiscoveryRerollsLeft", state.dailyDiscoveryRerollsLeft.coerceIn(0, 5))
+        o.put("dailyAppCandidateIds", JSONArray(state.dailyAppCandidateIds))
         o.put("activeBiomeIndex", state.activeBiomeIndex)
         o.put("unlockedBiomeCount", state.unlockedBiomeCount)
         o.put("betaMode", state.betaMode)
@@ -370,6 +411,8 @@ class SplashRepository(private val context: Context) {
                     .put("isDailyHabit", p.isDailyHabit)
                     .put("doneDateIso", p.doneDateIso ?: "")
                     .put("focusMinutes", p.focusMinutes)
+                    .put("isAppDailyGoal", p.isAppDailyGoal)
+                    .put("catalogGoalId", p.catalogGoalId ?: -1)
             )
         }
         o.put("dailyPriorities", prioArr)
