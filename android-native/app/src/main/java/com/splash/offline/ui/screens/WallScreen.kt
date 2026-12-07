@@ -44,6 +44,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.MailOutline
 import androidx.compose.material.icons.rounded.Notes
 import androidx.compose.material.icons.rounded.Photo
 import androidx.compose.material.icons.rounded.PhotoCamera
@@ -58,6 +59,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -145,6 +147,7 @@ fun WallScreen(
     onExportPhotoToGallery: (String, String) -> Unit,
     onDeleteMemoryPhoto: (Long) -> Unit,
     onUpdateMemoryBiome: (Long, String) -> Unit,
+    onSaveFutureLetter: (String) -> Unit = {},
     onShowToast: (String) -> Unit
 ) {
     var viewerTarget by remember { mutableStateOf<MemoryViewerTarget?>(null) }
@@ -209,7 +212,8 @@ fun WallScreen(
                     onMonthDelta = onMonthDelta,
                     onSelectDay = onSelectDay,
                     onOpenMemoriesTab = { onSelectSubTab(WallSubTab.MEMORIES) },
-                    onOpenMemoryViewer = { viewerTarget = it }
+                    onOpenMemoryViewer = { viewerTarget = it },
+                    onSaveFutureLetter = onSaveFutureLetter
                 )
                 WallSubTab.MEMORIES -> MemoriesWallContent(
                     state = state,
@@ -522,12 +526,192 @@ private fun WeeklySummaryCard(state: SplashUiState) {
 }
 
 @Composable
+private fun FutureLetterCard(
+    state: SplashUiState,
+    onSaveFutureLetter: (String) -> Unit
+) {
+    val lang = state.lang
+    val hasLetter = state.futureLetterText.isNotBlank()
+    var showReader by remember { mutableStateOf(false) }
+    var isEditing by remember { mutableStateOf(false) }
+    var draft by remember(state.futureLetterText) { mutableStateOf(state.futureLetterText) }
+
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.65f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.28f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .clickable {
+                isEditing = !hasLetter
+                showReader = true
+            }
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.padding(14.dp)
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.tertiary,
+                modifier = Modifier.size(40.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                    Icon(
+                        imageVector = Icons.Rounded.MailOutline,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onTertiary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = SplashStrings.t(lang, "Tu carta al futuro", "Your letter to future self"),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer
+                )
+                Text(
+                    text = if (hasLetter) {
+                        val datePart = state.futureLetterDateIso.ifBlank { "" }
+                        if (datePart.isNotEmpty()) {
+                            SplashStrings.t(lang, "Escrita el $datePart · Toca para abrirla", "Written on $datePart · Tap to open")
+                        } else {
+                            SplashStrings.t(lang, "Toca para leer si estás logrando tus metas", "Tap to read & check your goals")
+                        }
+                    } else {
+                        SplashStrings.t(lang, "Escríbete qué quieres lograr con Splash", "Write what you want to achieve with Splash")
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f)
+                )
+            }
+            FilledTonalButton(
+                onClick = {
+                    isEditing = !hasLetter
+                    showReader = true
+                },
+                shape = CircleShape,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+            ) {
+                Text(
+                    text = if (hasLetter) SplashStrings.t(lang, "Abrir", "Open") else SplashStrings.t(lang, "Escribir", "Write"),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    }
+
+    if (showReader) {
+        Dialog(onDismissRequest = { showReader = false }) {
+            Surface(
+                shape = RoundedCornerShape(28.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                tonalElevation = 6.dp,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier
+                        .verticalScroll(rememberScrollState())
+                        .padding(20.dp)
+                ) {
+                    Text(
+                        text = SplashStrings.t(lang, "Carta a tu yo del futuro", "Letter to your future self"),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    if (state.futureLetterDateIso.isNotBlank()) {
+                        Text(
+                            text = SplashStrings.t(lang, "Guardada el ${state.futureLetterDateIso}", "Saved on ${state.futureLetterDateIso}"),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    if (isEditing) {
+                        OutlinedTextField(
+                            value = draft,
+                            onValueChange = { draft = it.take(1200) },
+                            minLines = 5,
+                            maxLines = 9,
+                            shape = RoundedCornerShape(20.dp),
+                            label = { Text(SplashStrings.t(lang, "Tu carta", "Your letter")) },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            FilledTonalButton(
+                                onClick = { showReader = false },
+                                shape = CircleShape,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(SplashStrings.t(lang, "Cancelar", "Cancel"))
+                            }
+                            Button(
+                                onClick = {
+                                    onSaveFutureLetter(draft)
+                                    isEditing = false
+                                    showReader = false
+                                },
+                                shape = CircleShape,
+                                modifier = Modifier.weight(1.3f)
+                            ) {
+                                Text(SplashStrings.t(lang, "Guardar", "Save"), fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    } else {
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = state.futureLetterText,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(16.dp)
+                            )
+                        }
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            FilledTonalButton(
+                                onClick = { isEditing = true },
+                                shape = CircleShape,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(SplashStrings.t(lang, "Editar", "Edit"))
+                            }
+                            Button(
+                                onClick = { showReader = false },
+                                shape = CircleShape,
+                                modifier = Modifier.weight(1.3f)
+                            ) {
+                                Text(SplashStrings.t(lang, "Cerrar", "Close"), fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun MyWallContent(
     state: SplashUiState,
     onMonthDelta: (Int) -> Unit,
     onSelectDay: (String) -> Unit,
     onOpenMemoriesTab: () -> Unit,
-    onOpenMemoryViewer: (MemoryViewerTarget) -> Unit
+    onOpenMemoryViewer: (MemoryViewerTarget) -> Unit,
+    onSaveFutureLetter: (String) -> Unit
 ) {
     val ym = remember(state.selectedMonthOffset) {
         YearMonth.now().plusMonths(state.selectedMonthOffset.toLong())
@@ -550,6 +734,7 @@ private fun MyWallContent(
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         WeeklySummaryCard(state = state)
+        FutureLetterCard(state = state, onSaveFutureLetter = onSaveFutureLetter)
 
         // Calendar Card
         Surface(

@@ -270,12 +270,9 @@ class SplashRepository(private val context: Context) {
                 }
             }
 
-            val hasOnboardedDefault = completions.isNotEmpty() || priorities.isNotEmpty()
-            val hasCompletedOnboarding = if (o.has("hasCompletedOnboarding")) {
-                o.optBoolean("hasCompletedOnboarding", hasOnboardedDefault)
-            } else {
-                hasOnboardedDefault
-            }
+            val onboardingVersionSeen = o.optInt("onboardingVersionSeen", 0)
+            // Force v2 onboarding once on this update (v2.1.2), afterwards only for brand-new installs
+            val hasCompletedOnboarding = onboardingVersionSeen >= 2
 
             SplashUiState(
                 lang = lang,
@@ -283,6 +280,8 @@ class SplashRepository(private val context: Context) {
                 widgetThemePref = widgetTheme,
                 userName = o.optString("userName", ""),
                 userGoalFocus = o.optString("userGoalFocus", ""),
+                futureLetterText = o.optString("futureLetterText", ""),
+                futureLetterDateIso = o.optString("futureLetterDateIso", ""),
                 activeBiomeIndex = activeBiomeIdx,
                 unlockedBiomeCount = o.optInt("unlockedBiomeCount", 1).coerceIn(1, SplashCatalogData.BIOMES.size),
                 biomeXpById = xpMap,
@@ -302,6 +301,8 @@ class SplashRepository(private val context: Context) {
                 eveningCheckEnabled = o.optBoolean("eveningCheckEnabled", true),
                 eveningCheckHour = o.optInt("eveningCheckHour", 19).coerceIn(17, 22),
                 hasCompletedOnboarding = hasCompletedOnboarding,
+                onboardingVersionSeen = onboardingVersionSeen,
+                dailyGoalsConfirmedDayIso = o.optString("dailyGoalsConfirmedDayIso", ""),
                 dailyPriorities = priorities,
                 savedTimerRemainingSec = savedTimers,
                 catalog = mergedCatalog,
@@ -331,12 +332,16 @@ class SplashRepository(private val context: Context) {
         o.put("widgetTheme", state.widgetThemePref.wire)
         o.put("userName", state.userName)
         o.put("userGoalFocus", state.userGoalFocus)
+        o.put("futureLetterText", state.futureLetterText)
+        o.put("futureLetterDateIso", state.futureLetterDateIso)
         o.put("dailyNotifCount", state.dailyNotifCount.coerceIn(2, 7))
         o.put("morningRitualEnabled", state.morningRitualEnabled)
         o.put("morningRitualHour", state.morningRitualHour.coerceIn(6, 12))
         o.put("eveningCheckEnabled", state.eveningCheckEnabled)
         o.put("eveningCheckHour", state.eveningCheckHour.coerceIn(17, 22))
         o.put("hasCompletedOnboarding", state.hasCompletedOnboarding)
+        o.put("onboardingVersionSeen", state.onboardingVersionSeen)
+        o.put("dailyGoalsConfirmedDayIso", state.dailyGoalsConfirmedDayIso)
         o.put("activeBiomeIndex", state.activeBiomeIndex)
         o.put("unlockedBiomeCount", state.unlockedBiomeCount)
         o.put("betaMode", state.betaMode)

@@ -6,8 +6,12 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -47,6 +51,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
@@ -64,6 +69,7 @@ import androidx.compose.material.icons.rounded.RotateRight
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Terrain
 import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -119,6 +125,7 @@ import com.splash.offline.data.SplashUiState
 import com.splash.offline.data.TimeBucket
 import com.splash.offline.ui.components.BiomeDioramaCanvas
 import java.time.LocalDate
+import java.time.LocalTime
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -143,6 +150,7 @@ fun TodayScreen(
     onOpen3D: () -> Unit,
     onSwitchBiome: (Int) -> Unit,
     onAddPriority: (String, Boolean, Int) -> Unit,
+    onConfirmDailyGoals: (List<Triple<String, Boolean, Int>>, String) -> Unit = { _, _ -> },
     onTogglePriority: (Long) -> Unit,
     onDeletePriority: (Long) -> Unit,
     onStartPriorityTimer: (DailyPriority) -> Unit,
@@ -261,27 +269,47 @@ fun TodayScreen(
             onClearCelebration = onClearCelebration
         )
 
+        // Daily 06:00 AM Check-In Banner + Multi-Select Goals Picker
+        val effectiveGoalDayIso = remember(state.todayDateIso) {
+            val nowTime = LocalTime.now()
+            if (nowTime.hour < 6) LocalDate.now().minusDays(1).toString()
+            else LocalDate.now().toString()
+        }
+        val needsDailyGoalsCheckIn = state.dailyGoalsConfirmedDayIso != effectiveGoalDayIso
+        var showGoalsPicker by remember { mutableStateOf(false) }
+
+        AnimatedVisibility(
+            visible = needsDailyGoalsCheckIn,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut()
+        ) {
+            MorningGoalsBanner(
+                lang = state.lang,
+                userName = state.userName,
+                onOpenPicker = { showGoalsPicker = true }
+            )
+        }
+
         // Core Daily Productivity Panel: User's Real Priorities & Daily Habits
-        var showAddPriority by remember { mutableStateOf(false) }
         DailyPrioritiesCard(
             lang = state.lang,
             userName = state.userName,
             todayIso = state.todayDateIso.ifBlank { LocalDate.now().toString() },
             priorities = state.dailyPriorities,
-            onOpenAdd = { showAddPriority = true },
+            onOpenAdd = { showGoalsPicker = true },
             onQuickAdd = { title, isHabit -> onAddPriority(title, isHabit, 25) },
             onToggle = onTogglePriority,
             onDelete = onDeletePriority,
             onStartTimer = onStartPriorityTimer
         )
 
-        if (showAddPriority) {
-            AddPriorityDialog(
-                lang = state.lang,
-                onDismiss = { showAddPriority = false },
-                onConfirm = { title, isHabit, mins ->
-                    onAddPriority(title, isHabit, mins)
-                    showAddPriority = false
+        if (showGoalsPicker) {
+            DailyGoalsPickerDialog(
+                state = state,
+                onDismiss = { showGoalsPicker = false },
+                onConfirm = { picked ->
+                    onConfirmDailyGoals(picked, effectiveGoalDayIso)
+                    showGoalsPicker = false
                 }
             )
         }
@@ -2390,14 +2418,131 @@ private fun DailyPrioritiesCard(
 }
 
 @Composable
-private fun AddPriorityDialog(
+private fun MorningGoalsBanner(
     lang: AppLanguage,
-    onDismiss: () -> Unit,
-    onConfirm: (String, Boolean, Int) -> Unit
+    userName: String,
+    onOpenPicker: () -> Unit
 ) {
-    var title by remember { mutableStateOf("") }
-    var isDailyHabit by remember { mutableStateOf(false) }
-    var focusMinutes by remember { mutableStateOf(25) }
+    val isDark = GoalCardPalettes.isSplashDarkTheme()
+    val pulseTransition = rememberInfiniteTransition(label = "morningPulse")
+    val pulseScale by pulseTransition.animateFloat(
+        initialValue = 1.0f,
+        targetValue = 1.12f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1400, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "sunScale"
+    )
+    val bannerBrush = if (isDark) {
+        Brush.linearGradient(listOf(Color(0xFF2D210E), Color(0xFF142B1D)))
+    } else {
+        Brush.linearGradient(listOf(Color(0xFFFFE9C6), Color(0xFFD8F3DC)))
+    }
+    val titleFg = if (isDark) Color(0xFFFFE0A8) else Color(0xFF4A2B04)
+    val subFg = if (isDark) Color(0xFFD9E6D8) else Color(0xFF29442E)
+    val nameSuffix = userName.trim().takeIf { it.isNotEmpty() }?.let { ", $it" } ?: ""
+
+    Surface(
+        shape = RoundedCornerShape(26.dp),
+        color = Color.Transparent,
+        border = BorderStroke(1.3.dp, Color(0xFFE59A3C).copy(alpha = if (isDark) 0.55f else 0.45f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(26.dp))
+            .background(bannerBrush)
+            .clickable(onClick = onOpenPicker)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = Color(0xFFE59A3C),
+                modifier = Modifier
+                    .size(44.dp)
+                    .graphicsLayer {
+                        scaleX = pulseScale
+                        scaleY = pulseScale
+                    }
+            ) {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                    Icon(
+                        imageVector = Icons.Rounded.WbSunny,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = SplashStrings.t(lang, "Nuevo día$nameSuffix · 06:00", "New day$nameSuffix · 6:00 AM"),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = titleFg
+                )
+                Text(
+                    text = SplashStrings.t(
+                        lang,
+                        "Elige tus 3 metas de hoy (de la app o tuyas) para arrancar con foco.",
+                        "Pick your 3 goals for today (from Splash or your own) to start strong."
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = subFg
+                )
+            }
+            Button(
+                onClick = onOpenPicker,
+                shape = CircleShape,
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+            ) {
+                Text(
+                    text = SplashStrings.t(lang, "Elegir", "Pick"),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DailyGoalsPickerDialog(
+    state: SplashUiState,
+    onDismiss: () -> Unit,
+    onConfirm: (List<Triple<String, Boolean, Int>>) -> Unit
+) {
+    val lang = state.lang
+    var suggestionSeed by remember { mutableStateOf(0) }
+    var customInput by remember { mutableStateOf("") }
+    var customIsHabit by remember { mutableStateOf(false) }
+    var customFocusMin by remember { mutableStateOf(25) }
+
+    // Initial selected list: pre-populate existing daily priorities so user can keep, uncheck, or add more
+    var selectedItems by remember {
+        mutableStateOf(
+            state.dailyPriorities.map { Triple(it.title, it.isDailyHabit, it.focusMinutes) }
+        )
+    }
+
+    val appSuggestions = remember(state.catalog, state.activeBiome.id, suggestionSeed, lang) {
+        val pool = state.catalog.filter { !it.isHidden }
+        val rotated = if (pool.isEmpty()) emptyList() else {
+            val shift = (suggestionSeed * 6) % pool.size
+            (pool.drop(shift) + pool.take(shift))
+        }
+        rotated.take(6).map { g ->
+            val mins = when (g.category) {
+                GoalCategory.RAPIDO -> 5
+                GoalCategory.MEDIO -> 15
+                GoalCategory.LARGO -> 25
+            }
+            g.displayShort(lang) to mins
+        }
+    }
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
@@ -2408,56 +2553,191 @@ private fun AddPriorityDialog(
         ) {
             Column(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.padding(20.dp)
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(20.dp)
             ) {
-                Text(
-                    text = SplashStrings.t(lang, "Nueva prioridad real", "New real priority"),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
-                )
-
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = { title = it.take(64) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(18.dp),
-                    label = { Text(SplashStrings.t(lang, "¿Qué quieres sacar hoy?", "What do you want to get done?")) },
-                    placeholder = {
-                        Text(SplashStrings.t(lang, "Ej. Entrenar, estudiar 1 tema, facturas...", "e.g. Workout, study 1 chapter, invoices..."))
-                    },
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     modifier = Modifier.fillMaxWidth()
-                )
-
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = !isDailyHabit,
-                        onClick = { isDailyHabit = false },
-                        label = { Text(SplashStrings.t(lang, "Solo hoy", "Today only")) }
-                    )
-                    FilterChip(
-                        selected = isDailyHabit,
-                        onClick = { isDailyHabit = true },
-                        leadingIcon = {
-                            Icon(Icons.Rounded.Repeat, contentDescription = null, modifier = Modifier.size(16.dp))
-                        },
-                        label = { Text(SplashStrings.t(lang, "Hábito diario", "Daily habit")) }
-                    )
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = SplashStrings.t(lang, "Tus metas de hoy", "Your goals for today"),
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        Text(
+                            text = SplashStrings.t(
+                                lang,
+                                "Puedes seleccionar varias (recomendado 3) o añadir las tuyas.",
+                                "Pick multiple (3 recommended) or add your own."
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primaryContainer
+                    ) {
+                        Text(
+                            text = "${selectedItems.size}/3+",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
                 }
 
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                // Selected items summary chips (tap to remove)
+                if (selectedItems.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = SplashStrings.t(lang, "Seleccionadas para hoy (${selectedItems.size})", "Selected for today (${selectedItems.size})"),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            selectedItems.forEach { entry ->
+                                FilterChip(
+                                    selected = true,
+                                    onClick = {
+                                        selectedItems = selectedItems.filterNot {
+                                            it.first.equals(entry.first, ignoreCase = true)
+                                        }
+                                    },
+                                    leadingIcon = {
+                                        Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(15.dp))
+                                    },
+                                    trailingIcon = {
+                                        Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(14.dp))
+                                    },
+                                    label = { Text(entry.first, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Add custom goal inline (does NOT close dialog, lets user add multiple!)
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(12.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            OutlinedTextField(
+                                value = customInput,
+                                onValueChange = { customInput = it.take(64) },
+                                singleLine = true,
+                                shape = RoundedCornerShape(16.dp),
+                                label = { Text(SplashStrings.t(lang, "Añade una meta tuya", "Add your own goal")) },
+                                placeholder = { Text(SplashStrings.t(lang, "Ej. Entrenar, estudiar, facturas...", "e.g. Workout, study, invoices...")) },
+                                modifier = Modifier.weight(1f)
+                            )
+                            FilledTonalIconButton(
+                                onClick = {
+                                    val clean = customInput.trim()
+                                    if (clean.isNotEmpty() && selectedItems.size < 8 &&
+                                        selectedItems.none { it.first.equals(clean, ignoreCase = true) }
+                                    ) {
+                                        selectedItems = selectedItems + Triple(clean, customIsHabit, customFocusMin)
+                                        customInput = ""
+                                    }
+                                },
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                Icon(Icons.Rounded.Add, contentDescription = SplashStrings.t(lang, "Añadir", "Add"))
+                            }
+                        }
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            FilterChip(
+                                selected = customIsHabit,
+                                onClick = { customIsHabit = !customIsHabit },
+                                leadingIcon = {
+                                    Icon(Icons.Rounded.Repeat, contentDescription = null, modifier = Modifier.size(14.dp))
+                                },
+                                label = { Text(SplashStrings.t(lang, "Repetir diario", "Repeat daily"), style = MaterialTheme.typography.labelSmall) }
+                            )
+                            listOf(5, 15, 25, 45).forEach { m ->
+                                FilterChip(
+                                    selected = customFocusMin == m,
+                                    onClick = { customFocusMin = m },
+                                    label = { Text("${m}m", style = MaterialTheme.typography.labelSmall) }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Suggestions from Splash's own catalog
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
                     Text(
-                        text = SplashStrings.t(lang, "Bloque de enfoque", "Focus block"),
-                        style = MaterialTheme.typography.labelMedium,
+                        text = SplashStrings.t(lang, "Sugerencias de Splash", "Suggestions from Splash"),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(5, 15, 25, 45).forEach { m ->
-                            FilterChip(
-                                selected = focusMinutes == m,
-                                onClick = { focusMinutes = m },
-                                label = { Text("${m}m") }
-                            )
-                        }
+                    IconButton(
+                        onClick = { suggestionSeed += 1 },
+                        modifier = Modifier.size(30.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = SplashStrings.t(lang, "Otras sugerencias", "More suggestions"),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    appSuggestions.forEach { (title, mins) ->
+                        val isSel = selectedItems.any { it.first.equals(title, ignoreCase = true) }
+                        FilterChip(
+                            selected = isSel,
+                            onClick = {
+                                selectedItems = if (isSel) {
+                                    selectedItems.filterNot { it.first.equals(title, ignoreCase = true) }
+                                } else if (selectedItems.size < 8) {
+                                    selectedItems + Triple(title, false, mins)
+                                } else {
+                                    selectedItems
+                                }
+                            },
+                            leadingIcon = if (isSel) {
+                                { Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(15.dp)) }
+                            } else {
+                                { Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(15.dp)) }
+                            },
+                            label = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        )
                     }
                 }
 
@@ -2473,12 +2753,26 @@ private fun AddPriorityDialog(
                         Text(SplashStrings.t(lang, "Cancelar", "Cancel"))
                     }
                     Button(
-                        onClick = { onConfirm(title.trim(), isDailyHabit, focusMinutes) },
-                        enabled = title.trim().isNotEmpty(),
+                        onClick = {
+                            val pendingCustom = customInput.trim()
+                            val finalList = if (pendingCustom.isNotEmpty() &&
+                                selectedItems.none { it.first.equals(pendingCustom, ignoreCase = true) }
+                            ) {
+                                (selectedItems + Triple(pendingCustom, customIsHabit, customFocusMin)).take(8)
+                            } else {
+                                selectedItems
+                            }
+                            onConfirm(finalList)
+                        },
+                        enabled = selectedItems.isNotEmpty() || customInput.trim().isNotEmpty(),
                         shape = CircleShape,
-                        modifier = Modifier.weight(1.3f)
+                        modifier = Modifier.weight(1.45f)
                     ) {
-                        Text(SplashStrings.t(lang, "Añadir", "Add"), fontWeight = FontWeight.Bold)
+                        val count = selectedItems.size + if (customInput.trim().isNotEmpty() && selectedItems.none { it.first.equals(customInput.trim(), ignoreCase = true) }) 1 else 0
+                        Text(
+                            text = SplashStrings.t(lang, "Fijar metas ($count)", "Set goals ($count)"),
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
             }

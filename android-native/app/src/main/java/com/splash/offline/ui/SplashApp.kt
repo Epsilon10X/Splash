@@ -260,6 +260,7 @@ fun SplashApp(
                             onOpen3D = { viewModel.toggle3DExplorer(true) },
                             onSwitchBiome = { viewModel.switchBiome(it) },
                             onAddPriority = { title, isHabit, mins -> viewModel.addDailyPriority(title, isHabit, mins) },
+                            onConfirmDailyGoals = { list, dayIso -> viewModel.confirmDailyGoalsSelection(list, dayIso) },
                             onTogglePriority = { viewModel.toggleDailyPriority(it) },
                             onDeletePriority = { viewModel.deleteDailyPriority(it) },
                             onStartPriorityTimer = { viewModel.startPriorityTimer(it) },
@@ -288,6 +289,7 @@ fun SplashApp(
                             onExportPhotoToGallery = { path, title -> viewModel.exportMemoryPhotoToGallery(path, title) },
                             onDeleteMemoryPhoto = { id -> viewModel.deleteMemoryPhoto(id) },
                             onUpdateMemoryBiome = { id, biomeId -> viewModel.updateMemoryBiome(id, biomeId) },
+                            onSaveFutureLetter = { viewModel.saveFutureLetter(it) },
                             onShowToast = { msg -> viewModel.showToast(msg) }
                         )
 
@@ -439,8 +441,8 @@ fun SplashApp(
                 OnboardingOverlay(
                     state = state,
                     onSkip = { viewModel.skipOnboarding() },
-                    onFinish = { name, focus, habits, mEn, mHr, eEn, eHr ->
-                        viewModel.completeOnboarding(name, focus, habits, mEn, mHr, eEn, eHr)
+                    onFinish = { name, focus, habits, letter, mEn, mHr, eEn, eHr ->
+                        viewModel.completeOnboarding(name, focus, habits, letter, mEn, mHr, eEn, eHr)
                     }
                 )
             }

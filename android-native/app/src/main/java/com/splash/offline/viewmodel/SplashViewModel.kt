@@ -1361,21 +1361,86 @@ class SplashViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun skipOnboarding() {
-        updateAndPersist { it.copy(hasCompletedOnboarding = true, showOnboardingPreview = false) }
+        updateAndPersist {
+            it.copy(
+                hasCompletedOnboarding = true,
+                onboardingVersionSeen = 2,
+                showOnboardingPreview = false
+            )
+        }
+    }
+
+    fun saveFutureLetter(letterText: String) {
+        val clean = letterText.trim().take(1200)
+        val today = LocalDate.now().toString()
+        updateAndPersist { cur ->
+            cur.copy(
+                futureLetterText = clean,
+                futureLetterDateIso = if (clean.isNotEmpty()) today else cur.futureLetterDateIso,
+                toastMessage = SplashStrings.t(cur.lang, "Carta al futuro guardada", "Letter to future self saved")
+            )
+        }
+    }
+
+    fun confirmDailyGoalsSelection(
+        selectedGoals: List<Triple<String, Boolean, Int>>,
+        effectiveDayIso: String
+    ) {
+        val now = System.currentTimeMillis()
+        updateAndPersist { cur ->
+            val existingByLower = cur.dailyPriorities.associateBy { it.title.trim().lowercase() }
+            val merged = mutableListOf<DailyPriority>()
+            // Keep existing priorities that remain or were already completed today
+            val incomingLower = selectedGoals.map { it.first.trim().lowercase() }.toSet()
+            cur.dailyPriorities.forEach { old ->
+                val k = old.title.trim().lowercase()
+                if (k in incomingLower || old.isDoneOn(cur.todayDateIso.ifBlank { LocalDate.now().toString() })) {
+                    merged.add(old)
+                }
+            }
+            selectedGoals.forEachIndexed { idx, (rawTitle, isHabit, mins) ->
+                val clean = rawTitle.trim().take(64)
+                val k = clean.lowercase()
+                if (clean.isNotEmpty() && merged.none { it.title.trim().lowercase() == k }) {
+                    val prev = existingByLower[k]
+                    merged.add(
+                        prev ?: DailyPriority(
+                            id = now + idx + 1L,
+                            title = clean,
+                            isDailyHabit = isHabit,
+                            doneDateIso = null,
+                            focusMinutes = mins.coerceIn(5, 90)
+                        )
+                    )
+                }
+            }
+            cur.copy(
+                dailyPriorities = merged.take(8),
+                dailyGoalsConfirmedDayIso = effectiveDayIso,
+                toastMessage = SplashStrings.t(
+                    cur.lang,
+                    "Metas de hoy listas (${merged.size}) · a por el día",
+                    "Today's goals set (${merged.size}) · let's go"
+                )
+            )
+        }
     }
 
     fun completeOnboarding(
         userName: String,
         userGoalFocus: String,
         selectedHabits: List<String>,
+        futureLetter: String,
         morningEnabled: Boolean,
         morningHour: Int,
         eveningEnabled: Boolean,
         eveningHour: Int
     ) {
         val now = System.currentTimeMillis()
+        val today = LocalDate.now().toString()
         val cleanName = userName.trim().take(28)
         val cleanFocus = userGoalFocus.trim().take(60)
+        val cleanLetter = futureLetter.trim().take(1200)
         updateAndPersist(forceRescheduleNotifs = true) { cur ->
             val existingTitles = cur.dailyPriorities.map { it.title.lowercase() }.toSet()
             val added = selectedHabits
@@ -1393,17 +1458,20 @@ class SplashViewModel(application: Application) : AndroidViewModel(application) 
             cur.copy(
                 userName = if (cleanName.isNotEmpty()) cleanName else cur.userName,
                 userGoalFocus = if (cleanFocus.isNotEmpty()) cleanFocus else cur.userGoalFocus,
+                futureLetterText = if (cleanLetter.isNotEmpty()) cleanLetter else cur.futureLetterText,
+                futureLetterDateIso = if (cleanLetter.isNotEmpty()) today else cur.futureLetterDateIso,
                 dailyPriorities = (cur.dailyPriorities + added).take(8),
                 morningRitualEnabled = morningEnabled,
                 morningRitualHour = morningHour.coerceIn(6, 12),
                 eveningCheckEnabled = eveningEnabled,
                 eveningCheckHour = eveningHour.coerceIn(17, 22),
                 hasCompletedOnboarding = true,
+                onboardingVersionSeen = 2,
                 showOnboardingPreview = false,
                 toastMessage = if (cleanName.isNotEmpty()) {
-                    SplashStrings.t(cur.lang, "¡Bienvenido, $cleanName! Tus hábitos ya están en Hoy", "Welcome, $cleanName! Your habits are live in Today")
+                    SplashStrings.t(cur.lang, "¡Bienvenido, $cleanName! Tus metas ya están en Hoy", "Welcome, $cleanName! Your goals are live in Today")
                 } else {
-                    SplashStrings.t(cur.lang, "Listo · tus hábitos ya están en Hoy", "Ready · your habits are live in Today")
+                    SplashStrings.t(cur.lang, "Listo · tus metas ya están en Hoy", "Ready · your goals are live in Today")
                 }
             )
         }

@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.MailOutline
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PhonelinkErase
@@ -59,6 +60,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -92,6 +94,7 @@ fun OnboardingOverlay(
         userName: String,
         userGoalFocus: String,
         selectedHabits: List<String>,
+        futureLetter: String,
         morningEnabled: Boolean,
         morningHour: Int,
         eveningEnabled: Boolean,
@@ -101,6 +104,7 @@ fun OnboardingOverlay(
     val lang = state.lang
     val isDark = GoalCardPalettes.isSplashDarkTheme()
     var step by remember { mutableIntStateOf(0) }
+    val totalSteps = 4
 
     var userName by remember { mutableStateOf(state.userName) }
     var selectedReason by remember {
@@ -108,6 +112,7 @@ fun OnboardingOverlay(
             state.userGoalFocus.ifBlank { "productivity" }
         )
     }
+    var futureLetter by remember { mutableStateOf(state.futureLetterText) }
 
     val focusReasons = remember {
         listOf(
@@ -115,8 +120,8 @@ fun OnboardingOverlay(
                 id = "productivity",
                 titleEs = "Ser más productivo cada día",
                 titleEn = "Be more productive every day",
-                subEs = "Cumplir mis 3 prioridades reales sin dispersarme",
-                subEn = "Hit my 3 real priorities without drifting",
+                subEs = "Cumplir mis 3 metas reales sin dispersarme",
+                subEn = "Hit my 3 real goals without drifting",
                 icon = Icons.Rounded.RocketLaunch,
                 lightBg = Color(0xFFDCEFD8),
                 lightFg = Color(0xFF144820),
@@ -151,7 +156,7 @@ fun OnboardingOverlay(
                 id = "calm_order",
                 titleEs = "Organizar mi día sin agobios",
                 titleEn = "Organize my day without stress",
-                subEs = "Pocas tareas claras, cero ruido y 100 % privado",
+                subEs = "Pocas metas claras, cero ruido y 100 % privado",
                 subEn = "A few clear goals, zero noise, 100% private",
                 icon = Icons.Rounded.Spa,
                 lightBg = Color(0xFFEDE2FF),
@@ -187,7 +192,7 @@ fun OnboardingOverlay(
     var selectedHabits by remember {
         mutableStateOf(
             if (state.dailyPriorities.isNotEmpty()) state.dailyPriorities.map { it.title }
-            else defaultSuggestions.take(2)
+            else defaultSuggestions.take(3)
         )
     }
     var customInput by remember { mutableStateOf("") }
@@ -230,7 +235,7 @@ fun OnboardingOverlay(
                         color = MaterialTheme.colorScheme.primaryContainer
                     ) {
                         Text(
-                            text = "${step + 1} / 3",
+                            text = "${step + 1} / $totalSteps",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -246,12 +251,12 @@ fun OnboardingOverlay(
 
             Spacer(Modifier.height(10.dp))
 
-            // Expressive 3-segment progress bar
+            // Expressive 4-segment progress bar
             Row(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                for (i in 0..2) {
+                for (i in 0 until totalSteps) {
                     Box(
                         modifier = Modifier
                             .weight(1f)
@@ -343,7 +348,11 @@ fun OnboardingOverlay(
                             )
 
                             Text(
-                                text = SplashStrings.t(lang, "¿Para qué te bajas Splash?", "Why did you download Splash?"),
+                                text = SplashStrings.t(
+                                    lang,
+                                    "¿Qué quieres conseguir descargándote la app?",
+                                    "What do you want to achieve with Splash?"
+                                ),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onBackground
@@ -417,8 +426,8 @@ fun OnboardingOverlay(
                             Text(
                                 text = SplashStrings.t(
                                     lang,
-                                    "Elige tus 2–3 hábitos diarios",
-                                    "Pick your 2–3 daily habits"
+                                    "Tus metas y hábitos diarios",
+                                    "Your daily goals & habits"
                                 ),
                                 style = MaterialTheme.typography.headlineMedium,
                                 fontWeight = FontWeight.ExtraBold,
@@ -427,8 +436,8 @@ fun OnboardingOverlay(
                             Text(
                                 text = SplashStrings.t(
                                     lang,
-                                    "Cada prioridad real que cumplas hace crecer tus biomas 3D. Se reinician solas cada mañana.",
-                                    "Every real priority you complete grows your 3D biomes. They reset each morning."
+                                    "Marca varios (recomendado 3) o añade los tuyos. Cada mañana a las 06:00 podrás confirmar o cambiar tus metas del día.",
+                                    "Select several (3 recommended) or add your own. Every morning at 6:00 AM you can confirm or swap your goals."
                                 ),
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -447,7 +456,7 @@ fun OnboardingOverlay(
                                         onClick = {
                                             selectedHabits = if (isSel) {
                                                 selectedHabits - habit
-                                            } else if (selectedHabits.size < 5) {
+                                            } else if (selectedHabits.size < 6) {
                                                 selectedHabits + habit
                                             } else {
                                                 selectedHabits
@@ -471,14 +480,14 @@ fun OnboardingOverlay(
                                     onValueChange = { customInput = it.take(56) },
                                     singleLine = true,
                                     shape = RoundedCornerShape(18.dp),
-                                    label = { Text(SplashStrings.t(lang, "Añade uno tuyo", "Add your own")) },
+                                    label = { Text(SplashStrings.t(lang, "Añade una meta tuya", "Add your own goal")) },
                                     placeholder = { Text(SplashStrings.t(lang, "Ej. Estudiar inglés 20 min", "e.g. Practice Spanish 20m")) },
                                     modifier = Modifier.weight(1f)
                                 )
                                 FilledTonalIconButton(
                                     onClick = {
                                         val clean = customInput.trim()
-                                        if (clean.isNotEmpty() && clean !in selectedHabits && selectedHabits.size < 5) {
+                                        if (clean.isNotEmpty() && clean !in selectedHabits && selectedHabits.size < 6) {
                                             selectedHabits = selectedHabits + clean
                                             customInput = ""
                                         }
@@ -492,11 +501,123 @@ fun OnboardingOverlay(
                             Text(
                                 text = SplashStrings.t(
                                     lang,
-                                    "Seleccionados: ${selectedHabits.size} (puedes cambiarlos cuando quieras en Hoy).",
-                                    "Selected: ${selectedHabits.size} (you can change them anytime in Today)."
+                                    "Seleccionadas: ${selectedHabits.size}/6 · puedes marcar varias a la vez.",
+                                    "Selected: ${selectedHabits.size}/6 · you can pick multiple at once."
                                 ),
                                 style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+
+                        2 -> {
+                            Surface(
+                                shape = RoundedCornerShape(24.dp),
+                                color = Color.Transparent,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(24.dp))
+                                    .background(
+                                        if (isDark) {
+                                            Brush.linearGradient(listOf(Color(0xFF211834), Color(0xFF14272B)))
+                                        } else {
+                                            Brush.linearGradient(listOf(Color(0xFFF1E8FF), Color(0xFFE2F4F1)))
+                                        }
+                                    )
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    modifier = Modifier.padding(16.dp)
+                                ) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(44.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.MailOutline,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onPrimary,
+                                                modifier = Modifier.size(22.dp)
+                                            )
+                                        }
+                                    }
+                                    Column {
+                                        Text(
+                                            text = SplashStrings.t(lang, "Carta a tu yo del futuro", "Letter to your future self"),
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.ExtraBold
+                                        )
+                                        Text(
+                                            text = SplashStrings.t(
+                                                lang,
+                                                "Opcional · se guarda en tu Muro Real para leerla más adelante y ver si lo has logrado.",
+                                                "Optional · saved in your Real Wall so you can reopen it later and check your progress."
+                                            ),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+
+                            Text(
+                                text = SplashStrings.t(
+                                    lang,
+                                    "¿Qué quieres haber conseguido dentro de unos meses?",
+                                    "What do you want to have achieved a few months from now?"
+                                ),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onBackground
+                            )
+
+                            val letterPrompts = if (lang == AppLanguage.EN) {
+                                listOf(
+                                    "I want to feel proud of using my time on what really matters.",
+                                    "I want to build a rock-solid daily routine and finish my project."
+                                )
+                            } else {
+                                listOf(
+                                    "Quiero mirar atrás en unos meses y estar orgulloso de haber aprovechado cada día.",
+                                    "Quiero haber cogido constancia con mis hábitos y sacar adelante mis proyectos."
+                                )
+                            }
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                letterPrompts.forEach { sample ->
+                                    FilterChip(
+                                        selected = false,
+                                        onClick = {
+                                            futureLetter = if (futureLetter.isBlank()) sample else "$futureLetter\n$sample"
+                                        },
+                                        label = { Text(sample.take(36) + "…", style = MaterialTheme.typography.labelSmall) }
+                                    )
+                                }
+                            }
+
+                            OutlinedTextField(
+                                value = futureLetter,
+                                onValueChange = { futureLetter = it.take(1200) },
+                                minLines = 5,
+                                maxLines = 8,
+                                shape = RoundedCornerShape(22.dp),
+                                label = { Text(SplashStrings.t(lang, "Tu carta (opcional)", "Your letter (optional)")) },
+                                placeholder = {
+                                    Text(
+                                        SplashStrings.t(
+                                            lang,
+                                            "Querido yo del futuro: hoy empiezo con Splash porque quiero conseguir...",
+                                            "Dear future me: today I'm starting Splash because I want to achieve..."
+                                        )
+                                    )
+                                },
+                                modifier = Modifier.fillMaxWidth()
                             )
                         }
 
@@ -514,8 +635,8 @@ fun OnboardingOverlay(
                             Text(
                                 text = SplashStrings.t(
                                     lang,
-                                    "Un solo aviso limpio por la mañana para enfocar tu día, y un recordatorio suave por la tarde solo si te quedan prioridades pendientes.",
-                                    "One clean morning ping to set your focus, plus a gentle evening check only if you still have pending priorities."
+                                    "Un aviso limpio por la mañana para fijar tus metas del día, y un cierre suave por la tarde solo si te quedan pendientes.",
+                                    "One clean morning ping to set your daily goals, plus a gentle evening check only if any are still pending."
                                 ),
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -550,7 +671,7 @@ fun OnboardingOverlay(
                                                     fontWeight = FontWeight.Bold
                                                 )
                                                 Text(
-                                                    text = SplashStrings.t(lang, "Elegir tus prioridades del día", "Pick your priorities for today"),
+                                                    text = SplashStrings.t(lang, "Elegir tus metas del día", "Pick your goals for today"),
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
@@ -601,7 +722,7 @@ fun OnboardingOverlay(
                                                     fontWeight = FontWeight.Bold
                                                 )
                                                 Text(
-                                                    text = SplashStrings.t(lang, "Solo suena si te quedan tareas hoy", "Only pings if priorities are still pending"),
+                                                    text = SplashStrings.t(lang, "Solo suena si te quedan metas hoy", "Only pings if goals are still pending"),
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
@@ -647,13 +768,14 @@ fun OnboardingOverlay(
                 }
                 Button(
                     onClick = {
-                        if (step < 2) {
+                        if (step < totalSteps - 1) {
                             step += 1
                         } else {
                             onFinish(
                                 userName,
                                 selectedReason,
                                 selectedHabits,
+                                futureLetter,
                                 morningEnabled,
                                 morningHour,
                                 eveningEnabled,
@@ -667,10 +789,10 @@ fun OnboardingOverlay(
                         .height(52.dp)
                 ) {
                     Text(
-                        text = if (step < 2) {
-                            SplashStrings.t(lang, "Siguiente", "Next")
-                        } else {
-                            SplashStrings.t(lang, "Empezar mi bioma", "Start my biome")
+                        text = when {
+                            step == 2 && futureLetter.isBlank() -> SplashStrings.t(lang, "Omitir por ahora", "Skip for now")
+                            step < totalSteps - 1 -> SplashStrings.t(lang, "Siguiente", "Next")
+                            else -> SplashStrings.t(lang, "Empezar mi bioma", "Start my biome")
                         },
                         fontWeight = FontWeight.Bold
                     )
