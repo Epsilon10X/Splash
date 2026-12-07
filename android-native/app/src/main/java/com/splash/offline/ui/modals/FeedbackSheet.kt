@@ -223,7 +223,7 @@ fun FeedbackSheet(
         val userLabel = respondentName.trim().ifBlank { "Sin nombre" }
         val deviceLabel = deviceModel.trim().ifBlank { "Sin respuesta" }
         return buildString {
-            appendLine("=== INFORME SPLASH BETA v2.1.2 ===")
+            appendLine("=== INFORME SPLASH BETA v2.1.3 ===")
             appendLine("1. Nombre: $userLabel")
             appendLine("2. Dispositivo: $deviceLabel")
             appendLine("3. Ayuda a desconectar / dejar de scrollear: ${disconnectHelp.ifBlank { "Sin respuesta" }}")
@@ -285,7 +285,7 @@ fun FeedbackSheet(
         val payloadJson = JSONObject().apply {
             put("usuario", respondentName.trim().ifBlank { "Sin nombre" })
             put("dispositivo", deviceModel.trim().ifBlank { "Sin respuesta" })
-            put("version", "2.1.2")
+            put("version", "2.1.3")
             put("ayuda_desconectar", disconnectHelp.ifBlank { "Sin respuesta" })
             put("control_notis", notifControlAgree.ifBlank { "Sin respuesta" })
             put("mapa_favorito", favoriteMap.ifBlank { "Sin respuesta" })

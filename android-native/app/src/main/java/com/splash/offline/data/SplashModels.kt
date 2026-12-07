@@ -23,7 +23,7 @@ enum class AppTab {
 }
 
 enum class TimeBucket {
-    QUICK_2M, MEDIUM_15M, WEEKLY
+    MY_GOALS, QUICK_2M, MEDIUM_15M, WEEKLY
 }
 
 enum class WallSubTab {
@@ -187,7 +187,7 @@ data class SplashUiState(
     val futureLetterText: String = "",
     val futureLetterDateIso: String = "",
     val activeTab: AppTab = AppTab.HOY,
-    val timeBucket: TimeBucket = TimeBucket.QUICK_2M,
+    val timeBucket: TimeBucket = TimeBucket.MY_GOALS,
     val wallSubTab: WallSubTab = WallSubTab.MY_WALL,
     val mapStyle: MapStyle = MapStyle.PRUEBA_1,
     val mapShowAllColor: Boolean = true,

@@ -155,6 +155,7 @@ class SplashViewModel(application: Application) : AndroidViewModel(application) 
         val st = _uiState.value
         val activeBiomeId = st.activeBiome.id
         when (st.timeBucket) {
+            TimeBucket.MY_GOALS -> Unit
             TimeBucket.QUICK_2M -> {
                 if (st.quickUsedToday >= 2 && st.extraQuickGoalId != null) {
                     requestExtraGoal(TimeBucket.QUICK_2M)
@@ -198,6 +199,7 @@ class SplashViewModel(application: Application) : AndroidViewModel(application) 
     fun requestExtraGoal(bucket: TimeBucket) {
         val st = _uiState.value
         when (bucket) {
+            TimeBucket.MY_GOALS -> Unit
             TimeBucket.QUICK_2M -> {
                 val allQuick = st.catalog.filter { !it.isHidden && it.category == GoalCategory.RAPIDO }
                 val pool = allQuick.filter { it.id != st.extraQuickGoalId }
@@ -225,6 +227,7 @@ class SplashViewModel(application: Application) : AndroidViewModel(application) 
     fun dismissExtraGoal(bucket: TimeBucket) {
         _uiState.update {
             when (bucket) {
+                TimeBucket.MY_GOALS -> it
                 TimeBucket.QUICK_2M -> it.copy(extraQuickGoalId = null)
                 TimeBucket.MEDIUM_15M -> it.copy(extraMediumGoalId = null)
                 TimeBucket.WEEKLY -> it.copy(extraWeeklyGoalId = null)

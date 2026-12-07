@@ -1,6 +1,10 @@
 package com.splash.offline.ui.modals
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -14,6 +18,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,6 +28,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -41,16 +47,19 @@ import androidx.compose.material.icons.rounded.RocketLaunch
 import androidx.compose.material.icons.rounded.Spa
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -201,6 +210,12 @@ fun OnboardingOverlay(
     var eveningEnabled by remember { mutableStateOf(state.eveningCheckEnabled) }
     var eveningHour by remember { mutableIntStateOf(state.eveningCheckHour) }
 
+    val progressAnim by animateFloatAsState(
+        targetValue = (step + 1).toFloat() / totalSteps.toFloat(),
+        animationSpec = spring(dampingRatio = 0.76f, stiffness = Spring.StiffnessMediumLow),
+        label = "onboardingWavyProgress"
+    )
+
     Surface(
         color = MaterialTheme.colorScheme.background,
         modifier = Modifier.fillMaxSize()
@@ -227,8 +242,8 @@ fun OnboardingOverlay(
                         contentDescription = "Splash",
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
-                            .size(34.dp)
-                            .clip(RoundedCornerShape(10.dp))
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(12.dp))
                     )
                     Surface(
                         shape = CircleShape,
@@ -236,49 +251,41 @@ fun OnboardingOverlay(
                     ) {
                         Text(
                             text = "${step + 1} / $totalSteps",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.ExtraBold,
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
                         )
                     }
                 }
 
                 TextButton(onClick = onSkip) {
-                    Text(SplashStrings.t(lang, "Saltar", "Skip"))
+                    Text(SplashStrings.t(lang, "Saltar", "Skip"), fontWeight = FontWeight.SemiBold)
                 }
             }
 
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(12.dp))
 
-            // Expressive 4-segment progress bar
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                for (i in 0 until totalSteps) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(5.dp)
-                            .clip(CircleShape)
-                            .background(
-                                if (i <= step) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.surfaceContainerHighest
-                            )
-                    )
-                }
-            }
+            // Official Material 3 Expressive 1.5 Wavy Progress Indicator
+            LinearWavyProgressIndicator(
+                progress = { progressAnim },
+                color = MaterialTheme.colorScheme.primary,
+                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(10.dp)
+            )
 
             Spacer(Modifier.height(16.dp))
 
             AnimatedContent(
                 targetState = step,
                 transitionSpec = {
+                    val spec = spring<androidx.compose.ui.unit.IntOffset>(dampingRatio = 0.80f, stiffness = Spring.StiffnessMediumLow)
                     if (targetState > initialState) {
-                        (slideInHorizontally { it / 2 } + fadeIn()) togetherWith (slideOutHorizontally { -it / 2 } + fadeOut())
+                        (slideInHorizontally(spec) { it / 2 } + fadeIn()) togetherWith (slideOutHorizontally(spec) { -it / 2 } + fadeOut())
                     } else {
-                        (slideInHorizontally { -it / 2 } + fadeIn()) togetherWith (slideOutHorizontally { it / 2 } + fadeOut())
+                        (slideInHorizontally(spec) { -it / 2 } + fadeIn()) togetherWith (slideOutHorizontally(spec) { it / 2 } + fadeOut())
                     }
                 },
                 modifier = Modifier
@@ -301,7 +308,7 @@ fun OnboardingOverlay(
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.AutoAwesome,
@@ -312,7 +319,7 @@ fun OnboardingOverlay(
                                     Text(
                                         text = SplashStrings.t(lang, "100 % offline · sin cuentas ni nube", "100% offline · no account needed"),
                                         style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.SemiBold,
+                                        fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onTertiaryContainer
                                     )
                                 }
@@ -320,7 +327,7 @@ fun OnboardingOverlay(
 
                             Text(
                                 text = SplashStrings.t(lang, "Bienvenido a Splash", "Welcome to Splash"),
-                                style = MaterialTheme.typography.headlineMedium,
+                                style = MaterialTheme.typography.headlineLarge,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = MaterialTheme.colorScheme.onBackground
                             )
@@ -338,7 +345,7 @@ fun OnboardingOverlay(
                                 value = userName,
                                 onValueChange = { userName = it.take(28) },
                                 singleLine = true,
-                                shape = RoundedCornerShape(20.dp),
+                                shape = RoundedCornerShape(22.dp),
                                 leadingIcon = {
                                     Icon(Icons.Rounded.Person, contentDescription = null)
                                 },
@@ -354,44 +361,68 @@ fun OnboardingOverlay(
                                     "What do you want to achieve with Splash?"
                                 ),
                                 style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.ExtraBold,
                                 color = MaterialTheme.colorScheme.onBackground
                             )
 
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                focusReasons.forEach { reason ->
+                            // Material 3 Expressive Segmented List with spring shape-morphing on selection
+                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                focusReasons.forEachIndexed { idx, reason ->
                                     val isSel = selectedReason == reason.id
+                                    val isFirst = idx == 0
+                                    val isLast = idx == focusReasons.lastIndex
+                                    val topRadius by animateDpAsState(
+                                        targetValue = when {
+                                            isSel -> 28.dp
+                                            isFirst -> 26.dp
+                                            else -> 8.dp
+                                        },
+                                        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
+                                        label = "reasonTopR"
+                                    )
+                                    val botRadius by animateDpAsState(
+                                        targetValue = when {
+                                            isSel -> 28.dp
+                                            isLast -> 26.dp
+                                            else -> 8.dp
+                                        },
+                                        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
+                                        label = "reasonBotR"
+                                    )
+                                    val cardShape = RoundedCornerShape(
+                                        topStart = topRadius,
+                                        topEnd = topRadius,
+                                        bottomStart = botRadius,
+                                        bottomEnd = botRadius
+                                    )
                                     val bg = if (isDark) reason.darkBg else reason.lightBg
                                     val fg = if (isDark) reason.darkFg else reason.lightFg
+
                                     Surface(
-                                        shape = RoundedCornerShape(22.dp),
+                                        shape = cardShape,
                                         color = if (isSel) bg else MaterialTheme.colorScheme.surfaceContainerLow,
-                                        border = BorderStroke(
-                                            width = if (isSel) 2.dp else 1.dp,
-                                            color = if (isSel) fg.copy(alpha = 0.65f)
-                                            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-                                        ),
+                                        border = if (isSel) BorderStroke(1.8.dp, fg.copy(alpha = 0.55f)) else null,
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clip(RoundedCornerShape(22.dp))
+                                            .clip(cardShape)
                                             .clickable { selectedReason = reason.id }
                                     ) {
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+                                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
                                         ) {
                                             Surface(
-                                                shape = CircleShape,
-                                                color = if (isSel) fg.copy(alpha = 0.16f) else bg,
-                                                modifier = Modifier.size(40.dp)
+                                                shape = if (isSel) CircleShape else RoundedCornerShape(14.dp),
+                                                color = if (isSel) fg.copy(alpha = 0.18f) else bg,
+                                                modifier = Modifier.size(42.dp)
                                             ) {
                                                 Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                                                     Icon(
                                                         imageVector = reason.icon,
                                                         contentDescription = null,
                                                         tint = fg,
-                                                        modifier = Modifier.size(20.dp)
+                                                        modifier = Modifier.size(21.dp)
                                                     )
                                                 }
                                             }
@@ -399,7 +430,7 @@ fun OnboardingOverlay(
                                                 Text(
                                                     text = if (lang == AppLanguage.EN) reason.titleEn else reason.titleEs,
                                                     style = MaterialTheme.typography.titleSmall,
-                                                    fontWeight = FontWeight.Bold,
+                                                    fontWeight = FontWeight.ExtraBold,
                                                     color = if (isSel) fg else MaterialTheme.colorScheme.onSurface
                                                 )
                                                 Text(
@@ -413,7 +444,7 @@ fun OnboardingOverlay(
                                                     imageVector = Icons.Rounded.CheckCircle,
                                                     contentDescription = null,
                                                     tint = fg,
-                                                    modifier = Modifier.size(22.dp)
+                                                    modifier = Modifier.size(24.dp)
                                                 )
                                             }
                                         }
@@ -429,7 +460,7 @@ fun OnboardingOverlay(
                                     "Tus metas y hábitos diarios",
                                     "Your daily goals & habits"
                                 ),
-                                style = MaterialTheme.typography.headlineMedium,
+                                style = MaterialTheme.typography.headlineLarge,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = MaterialTheme.colorScheme.onBackground
                             )
@@ -446,15 +477,15 @@ fun OnboardingOverlay(
                             val allOptions = (defaultSuggestions + selectedHabits).distinct()
                             FlowRow(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 allOptions.forEach { habit ->
                                     val isSel = habit in selectedHabits
-                                    FilterChip(
-                                        selected = isSel,
-                                        onClick = {
-                                            selectedHabits = if (isSel) {
+                                    ToggleButton(
+                                        checked = isSel,
+                                        onCheckedChange = { checked ->
+                                            selectedHabits = if (!checked) {
                                                 selectedHabits - habit
                                             } else if (selectedHabits.size < 6) {
                                                 selectedHabits + habit
@@ -462,11 +493,20 @@ fun OnboardingOverlay(
                                                 selectedHabits
                                             }
                                         },
-                                        leadingIcon = if (isSel) {
-                                            { Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                                        } else null,
-                                        label = { Text(habit, fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium) }
-                                    )
+                                        colors = ToggleButtonDefaults.colors(
+                                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                            contentColor = MaterialTheme.colorScheme.onSurface,
+                                            checkedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                            checkedContentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                        ),
+                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+                                    ) {
+                                        if (isSel) {
+                                            Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(6.dp))
+                                        }
+                                        Text(habit, fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium)
+                                    }
                                 }
                             }
 
@@ -479,7 +519,7 @@ fun OnboardingOverlay(
                                     value = customInput,
                                     onValueChange = { customInput = it.take(56) },
                                     singleLine = true,
-                                    shape = RoundedCornerShape(18.dp),
+                                    shape = RoundedCornerShape(22.dp),
                                     label = { Text(SplashStrings.t(lang, "Añade una meta tuya", "Add your own goal")) },
                                     placeholder = { Text(SplashStrings.t(lang, "Ej. Estudiar inglés 20 min", "e.g. Practice Spanish 20m")) },
                                     modifier = Modifier.weight(1f)
@@ -492,31 +532,37 @@ fun OnboardingOverlay(
                                             customInput = ""
                                         }
                                     },
-                                    modifier = Modifier.size(50.dp)
+                                    modifier = Modifier.size(52.dp)
                                 ) {
                                     Icon(Icons.Rounded.Add, contentDescription = SplashStrings.t(lang, "Añadir", "Add"))
                                 }
                             }
 
-                            Text(
-                                text = SplashStrings.t(
-                                    lang,
-                                    "Seleccionadas: ${selectedHabits.size}/6 · puedes marcar varias a la vez.",
-                                    "Selected: ${selectedHabits.size}/6 · you can pick multiple at once."
-                                ),
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.secondaryContainer
+                            ) {
+                                Text(
+                                    text = SplashStrings.t(
+                                        lang,
+                                        "Seleccionadas: ${selectedHabits.size}/6 · puedes marcar varias a la vez",
+                                        "Selected: ${selectedHabits.size}/6 · you can pick multiple at once"
+                                    ),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                                )
+                            }
                         }
 
                         2 -> {
                             Surface(
-                                shape = RoundedCornerShape(24.dp),
+                                shape = RoundedCornerShape(28.dp),
                                 color = Color.Transparent,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(24.dp))
+                                    .clip(RoundedCornerShape(28.dp))
                                     .background(
                                         if (isDark) {
                                             Brush.linearGradient(listOf(Color(0xFF211834), Color(0xFF14272B)))
@@ -531,16 +577,16 @@ fun OnboardingOverlay(
                                     modifier = Modifier.padding(16.dp)
                                 ) {
                                     Surface(
-                                        shape = CircleShape,
+                                        shape = RoundedCornerShape(18.dp),
                                         color = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(44.dp)
+                                        modifier = Modifier.size(48.dp)
                                     ) {
                                         Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                                             Icon(
                                                 imageVector = Icons.Rounded.MailOutline,
                                                 contentDescription = null,
                                                 tint = MaterialTheme.colorScheme.onPrimary,
-                                                modifier = Modifier.size(22.dp)
+                                                modifier = Modifier.size(24.dp)
                                             )
                                         }
                                     }
@@ -570,7 +616,7 @@ fun OnboardingOverlay(
                                     "What do you want to have achieved a few months from now?"
                                 ),
                                 style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.ExtraBold,
                                 color = MaterialTheme.colorScheme.onBackground
                             )
 
@@ -586,18 +632,20 @@ fun OnboardingOverlay(
                                 )
                             }
                             FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 letterPrompts.forEach { sample ->
-                                    FilterChip(
-                                        selected = false,
+                                    FilledTonalButton(
                                         onClick = {
                                             futureLetter = if (futureLetter.isBlank()) sample else "$futureLetter\n$sample"
                                         },
-                                        label = { Text(sample.take(36) + "…", style = MaterialTheme.typography.labelSmall) }
-                                    )
+                                        shapes = ButtonDefaults.shapes(),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                    ) {
+                                        Text(sample.take(36) + "…", style = MaterialTheme.typography.labelMedium)
+                                    }
                                 }
                             }
 
@@ -606,7 +654,7 @@ fun OnboardingOverlay(
                                 onValueChange = { futureLetter = it.take(1200) },
                                 minLines = 5,
                                 maxLines = 8,
-                                shape = RoundedCornerShape(22.dp),
+                                shape = RoundedCornerShape(24.dp),
                                 label = { Text(SplashStrings.t(lang, "Tu carta (opcional)", "Your letter (optional)")) },
                                 placeholder = {
                                     Text(
@@ -628,7 +676,7 @@ fun OnboardingOverlay(
                                     "¿A qué hora empiezas el día?",
                                     "What time does your day start?"
                                 ),
-                                style = MaterialTheme.typography.headlineMedium,
+                                style = MaterialTheme.typography.headlineLarge,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = MaterialTheme.colorScheme.onBackground
                             )
@@ -642,102 +690,105 @@ fun OnboardingOverlay(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
 
-                            // Morning ritual card
-                            Surface(
-                                shape = RoundedCornerShape(24.dp),
-                                color = if (isDark) Color(0xFF15291A) else Color(0xFFE3F3DF),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Column(
-                                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                                    modifier = Modifier.padding(16.dp)
+                            // M3 Expressive Segmented Ritual Cards
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Surface(
+                                    shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp, bottomStart = 10.dp, bottomEnd = 10.dp),
+                                    color = if (isDark) Color(0xFF15291A) else Color(0xFFE3F3DF),
+                                    modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        modifier = Modifier.fillMaxWidth()
+                                    Column(
+                                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                                        modifier = Modifier.padding(16.dp)
                                     ) {
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                            modifier = Modifier.weight(1f)
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            modifier = Modifier.fillMaxWidth()
                                         ) {
-                                            Icon(Icons.Rounded.WbSunny, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                                            Column {
-                                                Text(
-                                                    text = SplashStrings.t(lang, "Ritual de mañana", "Morning ritual"),
-                                                    style = MaterialTheme.typography.titleSmall,
-                                                    fontWeight = FontWeight.Bold
-                                                )
-                                                Text(
-                                                    text = SplashStrings.t(lang, "Elegir tus metas del día", "Pick your goals for today"),
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                Icon(Icons.Rounded.WbSunny, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                                Column {
+                                                    Text(
+                                                        text = SplashStrings.t(lang, "Ritual de mañana", "Morning ritual"),
+                                                        style = MaterialTheme.typography.titleSmall,
+                                                        fontWeight = FontWeight.ExtraBold
+                                                    )
+                                                    Text(
+                                                        text = SplashStrings.t(lang, "Elegir tus metas del día", "Pick your goals for today"),
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
                                             }
+                                            Switch(checked = morningEnabled, onCheckedChange = { morningEnabled = it })
                                         }
-                                        Switch(checked = morningEnabled, onCheckedChange = { morningEnabled = it })
-                                    }
-                                    if (morningEnabled) {
-                                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            listOf(7, 8, 9, 10, 11).forEach { hr ->
-                                                FilterChip(
-                                                    selected = morningHour == hr,
-                                                    onClick = { morningHour = hr },
-                                                    label = { Text("${hr}:00") }
-                                                )
+                                        if (morningEnabled) {
+                                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                listOf(7, 8, 9, 10, 11).forEach { hr ->
+                                                    ToggleButton(
+                                                        checked = morningHour == hr,
+                                                        onCheckedChange = { morningHour = hr },
+                                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                                    ) {
+                                                        Text("${hr}:00", fontWeight = FontWeight.Bold)
+                                                    }
+                                                }
                                             }
                                         }
                                     }
                                 }
-                            }
 
-                            // Evening check card
-                            Surface(
-                                shape = RoundedCornerShape(24.dp),
-                                color = if (isDark) Color(0xFF281D10) else Color(0xFFFFEFE0),
-                                border = BorderStroke(1.dp, Color(0xFFD9843B).copy(alpha = 0.30f)),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Column(
-                                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                                    modifier = Modifier.padding(16.dp)
+                                Surface(
+                                    shape = RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp, bottomStart = 28.dp, bottomEnd = 28.dp),
+                                    color = if (isDark) Color(0xFF281D10) else Color(0xFFFFEFE0),
+                                    modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        modifier = Modifier.fillMaxWidth()
+                                    Column(
+                                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                                        modifier = Modifier.padding(16.dp)
                                     ) {
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                            modifier = Modifier.weight(1f)
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            modifier = Modifier.fillMaxWidth()
                                         ) {
-                                            Icon(Icons.Rounded.NotificationsActive, contentDescription = null, tint = Color(0xFFD9843B))
-                                            Column {
-                                                Text(
-                                                    text = SplashStrings.t(lang, "Cierre suave por la tarde", "Gentle evening check"),
-                                                    style = MaterialTheme.typography.titleSmall,
-                                                    fontWeight = FontWeight.Bold
-                                                )
-                                                Text(
-                                                    text = SplashStrings.t(lang, "Solo suena si te quedan metas hoy", "Only pings if goals are still pending"),
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                Icon(Icons.Rounded.NotificationsActive, contentDescription = null, tint = Color(0xFFD9843B))
+                                                Column {
+                                                    Text(
+                                                        text = SplashStrings.t(lang, "Cierre suave por la tarde", "Gentle evening check"),
+                                                        style = MaterialTheme.typography.titleSmall,
+                                                        fontWeight = FontWeight.ExtraBold
+                                                    )
+                                                    Text(
+                                                        text = SplashStrings.t(lang, "Solo suena si te quedan metas hoy", "Only pings if goals are still pending"),
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
                                             }
+                                            Switch(checked = eveningEnabled, onCheckedChange = { eveningEnabled = it })
                                         }
-                                        Switch(checked = eveningEnabled, onCheckedChange = { eveningEnabled = it })
-                                    }
-                                    if (eveningEnabled) {
-                                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            listOf(18, 19, 20, 21).forEach { hr ->
-                                                FilterChip(
-                                                    selected = eveningHour == hr,
-                                                    onClick = { eveningHour = hr },
-                                                    label = { Text("${hr}:00") }
-                                                )
+                                        if (eveningEnabled) {
+                                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                listOf(18, 19, 20, 21).forEach { hr ->
+                                                    ToggleButton(
+                                                        checked = eveningHour == hr,
+                                                        onCheckedChange = { eveningHour = hr },
+                                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                                    ) {
+                                                        Text("${hr}:00", fontWeight = FontWeight.Bold)
+                                                    }
+                                                }
                                             }
                                         }
                                     }
@@ -750,7 +801,7 @@ fun OnboardingOverlay(
 
             Spacer(Modifier.height(12.dp))
 
-            // Bottom action buttons
+            // Official Material 3 Expressive press-to-morph action buttons
             Row(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxWidth()
@@ -758,12 +809,12 @@ fun OnboardingOverlay(
                 if (step > 0) {
                     FilledTonalButton(
                         onClick = { step -= 1 },
-                        shape = CircleShape,
+                        shapes = ButtonDefaults.shapes(),
                         modifier = Modifier
                             .weight(1f)
-                            .height(52.dp)
+                            .height(54.dp)
                     ) {
-                        Text(SplashStrings.t(lang, "Atrás", "Back"))
+                        Text(SplashStrings.t(lang, "Atrás", "Back"), fontWeight = FontWeight.Bold)
                     }
                 }
                 Button(
@@ -783,10 +834,10 @@ fun OnboardingOverlay(
                             )
                         }
                     },
-                    shape = CircleShape,
+                    shapes = ButtonDefaults.shapes(),
                     modifier = Modifier
                         .weight(1.6f)
-                        .height(52.dp)
+                        .height(54.dp)
                 ) {
                     Text(
                         text = when {
@@ -794,7 +845,7 @@ fun OnboardingOverlay(
                             step < totalSteps - 1 -> SplashStrings.t(lang, "Siguiente", "Next")
                             else -> SplashStrings.t(lang, "Empezar mi bioma", "Start my biome")
                         },
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.ExtraBold
                     )
                 }
             }

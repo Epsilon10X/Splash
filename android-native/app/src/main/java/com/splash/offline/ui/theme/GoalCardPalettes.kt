@@ -141,6 +141,11 @@ object GoalCardPalettes {
     }
 
     fun timeBucketTonalColors(bucket: TimeBucket, isDark: Boolean): Pair<Color, Color> = when (bucket) {
+        TimeBucket.MY_GOALS -> if (isDark) {
+            Color(0xFF133625) to Color(0xFFC2F0D6)
+        } else {
+            Color(0xFFD0ECDC) to Color(0xFF0E3D26)
+        }
         TimeBucket.QUICK_2M -> expressiveTone(GoalCategory.RAPIDO, isDark).let { it.container to it.onContainer }
         TimeBucket.MEDIUM_15M -> expressiveTone(GoalCategory.MEDIO, isDark).let { it.container to it.onContainer }
         TimeBucket.WEEKLY -> expressiveTone(GoalCategory.LARGO, isDark).let { it.container to it.onContainer }

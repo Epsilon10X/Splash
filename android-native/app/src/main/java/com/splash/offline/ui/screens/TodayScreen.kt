@@ -8,6 +8,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
@@ -269,7 +270,7 @@ fun TodayScreen(
             onClearCelebration = onClearCelebration
         )
 
-        // Daily 06:00 AM Check-In Banner + Multi-Select Goals Picker
+        // Daily 06:00 AM Check-In state & Multi-Select Goals Picker
         val effectiveGoalDayIso = remember(state.todayDateIso) {
             val nowTime = LocalTime.now()
             if (nowTime.hour < 6) LocalDate.now().minusDays(1).toString()
@@ -277,42 +278,6 @@ fun TodayScreen(
         }
         val needsDailyGoalsCheckIn = state.dailyGoalsConfirmedDayIso != effectiveGoalDayIso
         var showGoalsPicker by remember { mutableStateOf(false) }
-
-        AnimatedVisibility(
-            visible = needsDailyGoalsCheckIn,
-            enter = expandVertically() + fadeIn(),
-            exit = shrinkVertically() + fadeOut()
-        ) {
-            MorningGoalsBanner(
-                lang = state.lang,
-                userName = state.userName,
-                onOpenPicker = { showGoalsPicker = true }
-            )
-        }
-
-        // Core Daily Productivity Panel: User's Real Priorities & Daily Habits
-        DailyPrioritiesCard(
-            lang = state.lang,
-            userName = state.userName,
-            todayIso = state.todayDateIso.ifBlank { LocalDate.now().toString() },
-            priorities = state.dailyPriorities,
-            onOpenAdd = { showGoalsPicker = true },
-            onQuickAdd = { title, isHabit -> onAddPriority(title, isHabit, 25) },
-            onToggle = onTogglePriority,
-            onDelete = onDeletePriority,
-            onStartTimer = onStartPriorityTimer
-        )
-
-        if (showGoalsPicker) {
-            DailyGoalsPickerDialog(
-                state = state,
-                onDismiss = { showGoalsPicker = false },
-                onConfirm = { picked ->
-                    onConfirmDailyGoals(picked, effectiveGoalDayIso)
-                    showGoalsPicker = false
-                }
-            )
-        }
 
         val isDark = GoalCardPalettes.isSplashDarkTheme()
         val notifiedGoal = state.notifiedGoalId?.let { nid ->
@@ -334,14 +299,23 @@ fun TodayScreen(
             }
         }
 
-        // Material 3 Expressive ToggleButton Segmented Switcher (Flash / 15 min / Semanal)
+        // ONE Unified Material 3 Expressive 1.5 Segmented Switcher (Metas / Flash / 15m / Semanal)
         val quickTone = GoalCardPalettes.expressiveTone(GoalCategory.RAPIDO, isDark)
         val medTone = GoalCardPalettes.expressiveTone(GoalCategory.MEDIO, isDark)
         val longTone = GoalCardPalettes.expressiveTone(GoalCategory.LARGO, isDark)
         Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
+            TimeBucketChip(
+                selected = state.timeBucket == TimeBucket.MY_GOALS,
+                onClick = { onSelectBucket(TimeBucket.MY_GOALS) },
+                icon = Icons.Rounded.AutoAwesome,
+                label = SplashStrings.t(state.lang, "Metas", "Goals"),
+                activeContainer = MaterialTheme.colorScheme.primaryContainer,
+                activeContent = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.weight(1.08f)
+            )
             TimeBucketChip(
                 selected = state.timeBucket == TimeBucket.QUICK_2M,
                 onClick = { onSelectBucket(TimeBucket.QUICK_2M) },
@@ -349,62 +323,65 @@ fun TodayScreen(
                 label = "Flash",
                 activeContainer = quickTone.pillBg,
                 activeContent = quickTone.pillFg,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(0.96f)
             )
             TimeBucketChip(
                 selected = state.timeBucket == TimeBucket.MEDIUM_15M,
                 onClick = { onSelectBucket(TimeBucket.MEDIUM_15M) },
                 icon = Icons.Rounded.Timer,
-                label = "15 min",
+                label = "15m",
                 activeContainer = medTone.pillBg,
                 activeContent = medTone.pillFg,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(0.88f)
             )
             TimeBucketChip(
                 selected = state.timeBucket == TimeBucket.WEEKLY,
                 onClick = { onSelectBucket(TimeBucket.WEEKLY) },
                 icon = Icons.Rounded.LocalFireDepartment,
-                label = SplashStrings.t(state.lang, "Semanal", "Weekly"),
+                label = SplashStrings.t(state.lang, "Semana", "Week"),
                 activeContainer = longTone.pillBg,
                 activeContent = longTone.pillFg,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1.08f)
             )
         }
 
-        // Deck Status Row + Reroll
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            val statusText = when (state.timeBucket) {
-                TimeBucket.QUICK_2M -> SplashStrings.t(
-                    state.lang,
-                    "Flash (2 min) · Bioma hoy: ${state.quickUsedToday.coerceAtMost(2)}/2 (+3 pts)",
-                    "Flash (2 min) · Biome today: ${state.quickUsedToday.coerceAtMost(2)}/2 (+3 pts)"
+        // Deck Status Row + Reroll (only for catalog buckets)
+        if (state.timeBucket != TimeBucket.MY_GOALS) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                val statusText = when (state.timeBucket) {
+                    TimeBucket.MY_GOALS -> ""
+                    TimeBucket.QUICK_2M -> SplashStrings.t(
+                        state.lang,
+                        "Flash (2 min) · Bioma hoy: ${state.quickUsedToday.coerceAtMost(2)}/2 (+3 pts)",
+                        "Flash (2 min) · Biome today: ${state.quickUsedToday.coerceAtMost(2)}/2 (+3 pts)"
+                    )
+                    TimeBucket.MEDIUM_15M -> SplashStrings.t(
+                        state.lang,
+                        "15 min · Bioma hoy: ${state.mediumUsedToday.coerceAtMost(1)}/1 (+5 pts)",
+                        "15 min · Biome today: ${state.mediumUsedToday.coerceAtMost(1)}/1 (+5 pts)"
+                    )
+                    TimeBucket.WEEKLY -> SplashStrings.t(
+                        state.lang,
+                        "Semanal · Bioma esta semana: ${state.weeklyUsedThisWeek.coerceAtMost(4)}/4 (+6 pts)",
+                        "Weekly · Biome this week: ${state.weeklyUsedThisWeek.coerceAtMost(4)}/4 (+6 pts)"
+                    )
+                }
+                Text(
+                    text = statusText,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                TimeBucket.MEDIUM_15M -> SplashStrings.t(
-                    state.lang,
-                    "15 min · Bioma hoy: ${state.mediumUsedToday.coerceAtMost(1)}/1 (+5 pts)",
-                    "15 min · Biome today: ${state.mediumUsedToday.coerceAtMost(1)}/1 (+5 pts)"
-                )
-                TimeBucket.WEEKLY -> SplashStrings.t(
-                    state.lang,
-                    "Semanal · Bioma esta semana: ${state.weeklyUsedThisWeek.coerceAtMost(4)}/4 (+6 pts)",
-                    "Weekly · Biome this week: ${state.weeklyUsedThisWeek.coerceAtMost(4)}/4 (+6 pts)"
-                )
-            }
-            Text(
-                text = statusText,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            IconButton(onClick = onReroll, modifier = Modifier.size(34.dp)) {
-                Icon(
-                    imageVector = Icons.Rounded.Refresh,
-                    contentDescription = SplashStrings.t(state.lang, "Nuevas sugerencias", "New suggestions"),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                IconButton(onClick = onReroll, modifier = Modifier.size(34.dp)) {
+                    Icon(
+                        imageVector = Icons.Rounded.Refresh,
+                        contentDescription = SplashStrings.t(state.lang, "Nuevas sugerencias", "New suggestions"),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
 
@@ -418,6 +395,33 @@ fun TodayScreen(
             label = "deck"
         ) { bucket ->
             when (bucket) {
+                TimeBucket.MY_GOALS -> {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        AnimatedVisibility(
+                            visible = needsDailyGoalsCheckIn,
+                            enter = expandVertically() + fadeIn(),
+                            exit = shrinkVertically() + fadeOut()
+                        ) {
+                            MorningGoalsBanner(
+                                lang = state.lang,
+                                userName = state.userName,
+                                onOpenPicker = { showGoalsPicker = true }
+                            )
+                        }
+                        DailyPrioritiesCard(
+                            lang = state.lang,
+                            userName = state.userName,
+                            todayIso = state.todayDateIso.ifBlank { LocalDate.now().toString() },
+                            priorities = state.dailyPriorities,
+                            onOpenAdd = { showGoalsPicker = true },
+                            onQuickAdd = { title, isHabit -> onAddPriority(title, isHabit, 25) },
+                            onToggle = onTogglePriority,
+                            onDelete = onDeletePriority,
+                            onStartTimer = onStartPriorityTimer
+                        )
+                    }
+                }
+
                 TimeBucket.QUICK_2M -> {
                     if (state.quickUsedToday >= 2) {
                         val extraGoal = state.extraQuickGoalId?.let { id -> state.catalog.firstOrNull { it.id == id } }
@@ -530,6 +534,16 @@ fun TodayScreen(
                 }
             }
         }
+        if (showGoalsPicker) {
+            DailyGoalsPickerDialog(
+                state = state,
+                onDismiss = { showGoalsPicker = false },
+                onConfirm = { picked ->
+                    onConfirmDailyGoals(picked, effectiveGoalDayIso)
+                    showGoalsPicker = false
+                }
+            )
+        }
     }
 }
 
@@ -552,16 +566,18 @@ private fun TimeBucketChip(
             checkedContainerColor = activeContainer,
             checkedContentColor = activeContent
         ),
-        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 10.dp),
         modifier = modifier
     ) {
-        Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp))
-        Spacer(Modifier.width(5.dp))
+        Icon(icon, contentDescription = null, modifier = Modifier.size(15.dp))
+        Spacer(Modifier.width(4.dp))
         Text(
             text = label,
             maxLines = 1,
             softWrap = false,
-            style = MaterialTheme.typography.labelLarge
+            overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold
         )
     }
 }
@@ -2256,6 +2272,23 @@ private fun DailyPrioritiesCard(
                 }
             }
 
+            // Official M3 Expressive Wavy Progress Bar for today's goals
+            if (priorities.isNotEmpty()) {
+                val goalProgress by animateFloatAsState(
+                    targetValue = (doneCount.toFloat() / priorities.size.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f),
+                    animationSpec = spring(dampingRatio = 0.76f, stiffness = Spring.StiffnessMediumLow),
+                    label = "dailyGoalsWavyProgress"
+                )
+                LinearWavyProgressIndicator(
+                    progress = { goalProgress },
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.65f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(9.dp)
+                )
+            }
+
             if (priorities.isEmpty()) {
                 Text(
                     text = SplashStrings.t(
@@ -2275,38 +2308,68 @@ private fun DailyPrioritiesCard(
                 }
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     starters.forEach { (label, isHabit) ->
-                        FilterChip(
-                            selected = false,
-                            onClick = { onQuickAdd(label, isHabit) },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Rounded.Add,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                            },
-                            label = { Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold) }
-                        )
+                        ToggleButton(
+                            checked = false,
+                            onCheckedChange = { onQuickAdd(label, isHabit) },
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = null,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                        }
                     }
                 }
 
                 Button(
                     onClick = onOpenAdd,
-                    shape = CircleShape,
-                    modifier = Modifier.fillMaxWidth()
+                    shapes = ButtonDefaults.shapes(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text(SplashStrings.t(lang, "Escribir mi prioridad", "Write my priority"), fontWeight = FontWeight.Bold)
+                    Text(SplashStrings.t(lang, "Elegir mis metas de hoy", "Pick my goals for today"), fontWeight = FontWeight.ExtraBold)
                 }
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                // Material 3 Expressive Segmented List with spring morphing to pill on completion
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     priorities.forEachIndexed { idx, item ->
                         val isDone = item.isDoneOn(todayIso)
+                        val isFirst = idx == 0
+                        val isLast = idx == priorities.lastIndex
+                        val topR by animateDpAsState(
+                            targetValue = when {
+                                isDone -> 28.dp
+                                isFirst -> 24.dp
+                                else -> 7.dp
+                            },
+                            animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
+                            label = "prioTopR"
+                        )
+                        val botR by animateDpAsState(
+                            targetValue = when {
+                                isDone -> 28.dp
+                                isLast -> 24.dp
+                                else -> 7.dp
+                            },
+                            animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
+                            label = "prioBotR"
+                        )
+                        val rowShape = RoundedCornerShape(
+                            topStart = topR,
+                            topEnd = topR,
+                            bottomStart = botR,
+                            bottomEnd = botR
+                        )
                         val (toneBg, toneFg, toneAccent) = itemPalettes[idx % itemPalettes.size]
                         val rowBg = if (isDone) {
                             if (isDark) Color(0xFF102A18) else Color(0xFFCFF0D4)
@@ -2319,15 +2382,12 @@ private fun DailyPrioritiesCard(
                             toneFg
                         }
                         Surface(
-                            shape = RoundedCornerShape(20.dp),
+                            shape = rowShape,
                             color = rowBg,
-                            border = BorderStroke(
-                                width = 1.dp,
-                                color = if (isDone) rowFg.copy(alpha = 0.35f) else toneAccent.copy(alpha = if (isDark) 0.45f else 0.25f)
-                            ),
+                            border = if (isDone) BorderStroke(1.2.dp, rowFg.copy(alpha = 0.40f)) else null,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(20.dp))
+                                .clip(rowShape)
                                 .clickable { onToggle(item.id) }
                         ) {
                             Row(
@@ -2496,13 +2556,13 @@ private fun MorningGoalsBanner(
             }
             Button(
                 onClick = onOpenPicker,
-                shape = CircleShape,
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                shapes = ButtonDefaults.shapes(),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
             ) {
                 Text(
                     text = SplashStrings.t(lang, "Elegir", "Pick"),
                     style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.ExtraBold
                 )
             }
         }
@@ -2715,15 +2775,15 @@ private fun DailyGoalsPickerDialog(
 
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     appSuggestions.forEach { (title, mins) ->
                         val isSel = selectedItems.any { it.first.equals(title, ignoreCase = true) }
-                        FilterChip(
-                            selected = isSel,
-                            onClick = {
-                                selectedItems = if (isSel) {
+                        ToggleButton(
+                            checked = isSel,
+                            onCheckedChange = { checked ->
+                                selectedItems = if (!checked) {
                                     selectedItems.filterNot { it.first.equals(title, ignoreCase = true) }
                                 } else if (selectedItems.size < 8) {
                                     selectedItems + Triple(title, false, mins)
@@ -2731,13 +2791,22 @@ private fun DailyGoalsPickerDialog(
                                     selectedItems
                                 }
                             },
-                            leadingIcon = if (isSel) {
-                                { Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(15.dp)) }
-                            } else {
-                                { Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(15.dp)) }
-                            },
-                            label = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                        )
+                            colors = ToggleButtonDefaults.colors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                contentColor = MaterialTheme.colorScheme.onSurface,
+                                checkedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                checkedContentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            ),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (isSel) Icons.Rounded.Check else Icons.Rounded.Add,
+                                contentDescription = null,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(Modifier.width(5.dp))
+                            Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                 }
 
@@ -2747,7 +2816,7 @@ private fun DailyGoalsPickerDialog(
                 ) {
                     FilledTonalButton(
                         onClick = onDismiss,
-                        shape = CircleShape,
+                        shapes = ButtonDefaults.shapes(),
                         modifier = Modifier.weight(1f)
                     ) {
                         Text(SplashStrings.t(lang, "Cancelar", "Cancel"))
@@ -2765,13 +2834,13 @@ private fun DailyGoalsPickerDialog(
                             onConfirm(finalList)
                         },
                         enabled = selectedItems.isNotEmpty() || customInput.trim().isNotEmpty(),
-                        shape = CircleShape,
+                        shapes = ButtonDefaults.shapes(),
                         modifier = Modifier.weight(1.45f)
                     ) {
                         val count = selectedItems.size + if (customInput.trim().isNotEmpty() && selectedItems.none { it.first.equals(customInput.trim(), ignoreCase = true) }) 1 else 0
                         Text(
                             text = SplashStrings.t(lang, "Fijar metas ($count)", "Set goals ($count)"),
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.ExtraBold
                         )
                     }
                 }
