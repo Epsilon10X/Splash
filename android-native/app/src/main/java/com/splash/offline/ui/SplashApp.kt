@@ -70,6 +70,7 @@ import com.splash.offline.data.SplashStrings
 import com.splash.offline.data.SplashUiState
 import com.splash.offline.ui.modals.FeedbackSheet
 import com.splash.offline.ui.modals.FocusTimerOverlay
+import com.splash.offline.ui.modals.OnboardingOverlay
 import com.splash.offline.ui.modals.PastSelfMessageDialog
 import com.splash.offline.ui.modals.SettingsSheet
 import com.splash.offline.ui.modals.UpdateDialog
@@ -315,7 +316,7 @@ fun SplashApp(
             }
 
             // Official Material 3 Expressive 1.5.0 HorizontalFloatingToolbar + Biomes FAB with real Haze backdrop blur
-            val showNavBar = !state.is3DOpen && !state.isSettingsOpen && !state.isFeedbackOpen && state.activeSession == null
+            val showNavBar = !state.is3DOpen && !state.isSettingsOpen && !state.isFeedbackOpen && state.activeSession == null && state.hasCompletedOnboarding && !state.showOnboardingPreview
             val glassTintBase = if (isDark) Color(0xFF14171E) else MaterialTheme.colorScheme.surfaceContainerHigh
             val toolbarHazeStyle = HazeStyle(
                 backgroundColor = glassTintBase,
@@ -430,6 +431,20 @@ fun SplashApp(
                 }
             }
 
+            AnimatedVisibility(
+                visible = !state.hasCompletedOnboarding || state.showOnboardingPreview,
+                enter = fadeIn(),
+                exit = fadeOut()
+            ) {
+                OnboardingOverlay(
+                    state = state,
+                    onSkip = { viewModel.skipOnboarding() },
+                    onFinish = { name, focus, habits, mEn, mHr, eEn, eHr ->
+                        viewModel.completeOnboarding(name, focus, habits, mEn, mHr, eEn, eHr)
+                    }
+                )
+            }
+
             // Fullscreen Overlays
             AnimatedVisibility(
                 visible = state.is3DOpen,
@@ -471,6 +486,9 @@ fun SplashApp(
                     onToggleDayHour = { d, h -> viewModel.toggleDayHour(d, h) },
                     onApplyPreset = { viewModel.applySchedulePreset(it) },
                     onSetDailyNotifCount = { viewModel.setDailyNotifCount(it) },
+                    onSetMorningRitual = { en, hr -> viewModel.setMorningRitual(en, hr) },
+                    onSetEveningCheck = { en, hr -> viewModel.setEveningCheck(en, hr) },
+                    onPreviewOnboarding = { viewModel.setOnboardingPreview(true) },
                     onToggleBeta = { viewModel.setBetaMode(it) },
                     onCompleteBiomeBeta = { viewModel.completeActiveBiomeBeta() },
                     onPreviewBiomeCelebration = { viewModel.previewBiomeCelebration(it) },

@@ -270,11 +270,19 @@ class SplashRepository(private val context: Context) {
                 }
             }
 
+            val hasOnboardedDefault = completions.isNotEmpty() || priorities.isNotEmpty()
+            val hasCompletedOnboarding = if (o.has("hasCompletedOnboarding")) {
+                o.optBoolean("hasCompletedOnboarding", hasOnboardedDefault)
+            } else {
+                hasOnboardedDefault
+            }
+
             SplashUiState(
                 lang = lang,
                 themeMode = themeMode,
                 widgetThemePref = widgetTheme,
                 userName = o.optString("userName", ""),
+                userGoalFocus = o.optString("userGoalFocus", ""),
                 activeBiomeIndex = activeBiomeIdx,
                 unlockedBiomeCount = o.optInt("unlockedBiomeCount", 1).coerceIn(1, SplashCatalogData.BIOMES.size),
                 biomeXpById = xpMap,
@@ -289,6 +297,11 @@ class SplashRepository(private val context: Context) {
                 currentMediumIds = medIds,
                 currentWeeklyIds = weeklyIds,
                 dailyNotifCount = o.optInt("dailyNotifCount", 4).coerceIn(2, 7),
+                morningRitualEnabled = o.optBoolean("morningRitualEnabled", true),
+                morningRitualHour = o.optInt("morningRitualHour", 9).coerceIn(6, 12),
+                eveningCheckEnabled = o.optBoolean("eveningCheckEnabled", true),
+                eveningCheckHour = o.optInt("eveningCheckHour", 19).coerceIn(17, 22),
+                hasCompletedOnboarding = hasCompletedOnboarding,
                 dailyPriorities = priorities,
                 savedTimerRemainingSec = savedTimers,
                 catalog = mergedCatalog,
@@ -317,7 +330,13 @@ class SplashRepository(private val context: Context) {
         })
         o.put("widgetTheme", state.widgetThemePref.wire)
         o.put("userName", state.userName)
+        o.put("userGoalFocus", state.userGoalFocus)
         o.put("dailyNotifCount", state.dailyNotifCount.coerceIn(2, 7))
+        o.put("morningRitualEnabled", state.morningRitualEnabled)
+        o.put("morningRitualHour", state.morningRitualHour.coerceIn(6, 12))
+        o.put("eveningCheckEnabled", state.eveningCheckEnabled)
+        o.put("eveningCheckHour", state.eveningCheckHour.coerceIn(17, 22))
+        o.put("hasCompletedOnboarding", state.hasCompletedOnboarding)
         o.put("activeBiomeIndex", state.activeBiomeIndex)
         o.put("unlockedBiomeCount", state.unlockedBiomeCount)
         o.put("betaMode", state.betaMode)
@@ -506,6 +525,57 @@ class SplashRepository(private val context: Context) {
             "Flash $flashUsed/2"
         }
 
+        // Prefer user's real Daily Priorities in the 4x2 Home Widget when configured
+        val orderedPriorities = state.dailyPriorities.sortedBy { it.isDoneOn(todayIso) }
+        val prio1 = orderedPriorities.getOrNull(0)
+        val prio2 = orderedPriorities.getOrNull(1)
+        val widgetTile1Title: String
+        val widgetTile1Sub: String
+        val widgetTile1Done: Boolean
+        val widgetTile1PrioId: Long
+        val widgetTile2Title: String
+        val widgetTile2Sub: String
+        val widgetTile2Done: Boolean
+        val widgetTile2PrioId: Long
+
+        if (prio1 != null) {
+            val p1Done = prio1.isDoneOn(todayIso)
+            widgetTile1Title = prio1.title
+            widgetTile1Sub = if (p1Done) {
+                if (isEn) "Completed today" else "Completada hoy"
+            } else {
+                if (isEn) "Priority · Tap to complete (+5)" else "Prioridad · Toca para completar (+5)"
+            }
+            widgetTile1Done = p1Done
+            widgetTile1PrioId = prio1.id
+
+            if (prio2 != null) {
+                val p2Done = prio2.isDoneOn(todayIso)
+                widgetTile2Title = prio2.title
+                widgetTile2Sub = if (p2Done) {
+                    if (isEn) "Completed today" else "Completada hoy"
+                } else {
+                    if (isEn) "Priority · Tap to complete (+5)" else "Prioridad · Toca para completar (+5)"
+                }
+                widgetTile2Done = p2Done
+                widgetTile2PrioId = prio2.id
+            } else {
+                widgetTile2Title = flash1Title
+                widgetTile2Sub = flash1Sub
+                widgetTile2Done = flash1Done
+                widgetTile2PrioId = -1L
+            }
+        } else {
+            widgetTile1Title = flash1Title
+            widgetTile1Sub = flash1Sub
+            widgetTile1Done = flash1Done
+            widgetTile1PrioId = -1L
+            widgetTile2Title = flash2Title
+            widgetTile2Sub = flash2Sub
+            widgetTile2Done = flash2Done
+            widgetTile2PrioId = -1L
+        }
+
         renderWidgetBiomeBitmap(biome, state.effectiveBiomeLevel, state.activeBiomeXp)
 
         context.getSharedPreferences("splash_widget", Context.MODE_PRIVATE).edit()
@@ -514,14 +584,16 @@ class SplashRepository(private val context: Context) {
             .putString("levelLabel", levelLabel)
             .putString("streakLabel", streakLabel)
             .putString("weatherLabel", if (isEn) "Serene" else "En calma")
-            .putString("goal2Title", flash1Title)
+            .putString("goal2Title", widgetTile1Title)
             .putString("goal15Title", medGoal?.displayShort(state.lang) ?: "Paseo")
-            .putString("flash1Title", flash1Title)
-            .putString("flash1Sub", flash1Sub)
-            .putBoolean("flash1Done", flash1Done)
-            .putString("flash2Title", flash2Title)
-            .putString("flash2Sub", flash2Sub)
-            .putBoolean("flash2Done", flash2Done)
+            .putString("flash1Title", widgetTile1Title)
+            .putString("flash1Sub", widgetTile1Sub)
+            .putBoolean("flash1Done", widgetTile1Done)
+            .putLong("prio1Id", widgetTile1PrioId)
+            .putString("flash2Title", widgetTile2Title)
+            .putString("flash2Sub", widgetTile2Sub)
+            .putBoolean("flash2Done", widgetTile2Done)
+            .putLong("prio2Id", widgetTile2PrioId)
             .putString("flashStatusLabel", flashStatusLabel)
             .putString("themeMode", state.widgetThemePref.wire)
             .putBoolean("isEn", isEn)
@@ -551,9 +623,16 @@ class SplashRepository(private val context: Context) {
                 GoalCategory.LARGO -> Unit
             }
         }
+        val pendingPrioritiesToday = state.dailyPriorities.count { !it.isDoneOn(todayIso) }
         val notifPayload = JSONObject()
             .put("lang", state.lang.code)
             .put("dailyCount", state.dailyNotifCount.coerceIn(2, 7))
+            .put("morningRitualEnabled", state.morningRitualEnabled)
+            .put("morningRitualHour", state.morningRitualHour.coerceIn(6, 12))
+            .put("eveningCheckEnabled", state.eveningCheckEnabled)
+            .put("eveningCheckHour", state.eveningCheckHour.coerceIn(17, 22))
+            .put("pendingPrioritiesToday", pendingPrioritiesToday)
+            .put("todayIso", todayIso)
             .put("quickBadge", "Splash · Flash")
             .put("medioBadge", if (isEn) "Splash · Focus" else "Splash · Enfoque")
             .put("quickPool", quickPool)

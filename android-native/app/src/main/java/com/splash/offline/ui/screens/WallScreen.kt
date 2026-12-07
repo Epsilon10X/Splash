@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -337,6 +338,190 @@ fun WallScreen(
 }
 
 @Composable
+private fun WeeklySummaryCard(state: SplashUiState) {
+    val today = remember { LocalDate.now() }
+    val last7Days = remember(today) { (6 downTo 0).map { today.minusDays(it.toLong()) } }
+    val dayIsos = remember(last7Days) { last7Days.map { it.toString() }.toSet() }
+    val weekLogs = remember(state.completions, dayIsos) {
+        state.completions.filter { it.dateIso in dayIsos && it.goalId != 0 }
+    }
+    val totalWeekGoals = weekLogs.size
+    val totalWeekXp = weekLogs.sumOf { it.earnedXp }
+    val prioritiesCompletedWeek = weekLogs.count { it.goalId >= 50000 }
+    val countsPerDay = remember(weekLogs, last7Days) {
+        val grouped = weekLogs.groupingBy { it.dateIso }.eachCount()
+        last7Days.map { d -> d to (grouped[d.toString()] ?: 0) }
+    }
+    val maxDayCount = (countsPerDay.maxOfOrNull { it.second } ?: 1).coerceAtLeast(1)
+    val bestDayPair = countsPerDay.maxByOrNull { it.second }
+    val locale = if (state.lang == AppLanguage.EN) Locale.ENGLISH else Locale("es", "ES")
+    val bestDayLabel = if (bestDayPair != null && bestDayPair.second > 0) {
+        bestDayPair.first.dayOfWeek.getDisplayName(TextStyle.SHORT, locale)
+            .replaceFirstChar { it.uppercase() } + " (${bestDayPair.second})"
+    } else {
+        "—"
+    }
+
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.padding(16.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column {
+                    Text(
+                        text = SplashStrings.t(state.lang, "Resumen semanal", "Weekly summary"),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = SplashStrings.t(state.lang, "Últimos 7 días de actividad real", "Last 7 days of real activity"),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primaryContainer
+                ) {
+                    Text(
+                        text = "+$totalWeekXp XP",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+            }
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Column(modifier = Modifier.padding(10.dp)) {
+                        Text(
+                            text = totalWeekGoals.toString(),
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            text = SplashStrings.t(state.lang, "Objetivos", "Goals"),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Column(modifier = Modifier.padding(10.dp)) {
+                        Text(
+                            text = prioritiesCompletedWeek.toString(),
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.secondary
+                        )
+                        Text(
+                            text = SplashStrings.t(state.lang, "Prioridades", "Priorities"),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Column(modifier = Modifier.padding(10.dp)) {
+                        Text(
+                            text = bestDayLabel,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = SplashStrings.t(state.lang, "Mejor día", "Best day"),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            // 7-day activity mini bar chart
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.Bottom,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(64.dp)
+            ) {
+                countsPerDay.forEach { (date, count) ->
+                    val frac = if (count <= 0) 0.12f else (0.25f + 0.75f * (count.toFloat() / maxDayCount.toFloat()))
+                    val dayLetter = date.dayOfWeek.getDisplayName(TextStyle.NARROW, locale).uppercase()
+                    val isToday = date == today
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Bottom,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.BottomCenter,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(0.55f)
+                                    .fillMaxHeight(frac.coerceIn(0.12f, 1f))
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(
+                                        when {
+                                            count > 0 && isToday -> MaterialTheme.colorScheme.primary
+                                            count > 0 -> MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
+                                            else -> MaterialTheme.colorScheme.surfaceContainerHighest
+                                        }
+                                    )
+                            )
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = dayLetter,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
+                            color = if (isToday) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun MyWallContent(
     state: SplashUiState,
     onMonthDelta: (Int) -> Unit,
@@ -364,6 +549,8 @@ private fun MyWallContent(
     val daysInMonth = ym.lengthOfMonth()
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        WeeklySummaryCard(state = state)
+
         // Calendar Card
         Surface(
             shape = RoundedCornerShape(24.dp),

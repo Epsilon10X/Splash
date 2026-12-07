@@ -91,6 +91,9 @@ fun SettingsSheet(
     onToggleDayHour: (String, Int) -> Unit,
     onApplyPreset: (String) -> Unit,
     onSetDailyNotifCount: (Int) -> Unit = {},
+    onSetMorningRitual: (Boolean, Int) -> Unit = { _, _ -> },
+    onSetEveningCheck: (Boolean, Int) -> Unit = { _, _ -> },
+    onPreviewOnboarding: () -> Unit = {},
     onToggleBeta: (Boolean) -> Unit,
     onCompleteBiomeBeta: () -> Unit,
     onPreviewBiomeCelebration: (GoalCategory) -> Unit = {},
@@ -149,7 +152,7 @@ fun SettingsSheet(
                         style = MaterialTheme.typography.headlineSmall
                     )
                     Text(
-                        text = "Splash v2.1.0 · Material 3 Expressive 1.5",
+                        text = "Splash v2.1.1 · Material 3 Expressive 1.5",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -333,6 +336,111 @@ fun SettingsSheet(
                             Text(lbl, maxLines = 1)
                         }
                     }
+                }
+            }
+
+            // Daily Morning & Evening Ritual Reminders
+            SettingSection(title = SplashStrings.t(state.lang, "Ritual diario (mañana y tarde)", "Daily ritual (morning & evening)")) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = SplashStrings.t(state.lang, "Recordatorio de mañana", "Morning reminder"),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = SplashStrings.t(state.lang, "«Elige tus 3 prioridades de hoy»", "\"Pick your 3 priorities for today\""),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = state.morningRitualEnabled,
+                        onCheckedChange = { onSetMorningRitual(it, state.morningRitualHour) }
+                    )
+                }
+                if (state.morningRitualEnabled) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.horizontalScroll(rememberScrollState())
+                    ) {
+                        listOf(7, 8, 9, 10, 11).forEach { hr ->
+                            val active = state.morningRitualHour == hr
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable { onSetMorningRitual(true, hr) }
+                            ) {
+                                Text(
+                                    text = "${hr}:00",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = SplashStrings.t(state.lang, "Cierre suave por la tarde", "Gentle evening check"),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = SplashStrings.t(state.lang, "Solo te avisa si quedan prioridades pendientes", "Only notifies if priorities are still pending"),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = state.eveningCheckEnabled,
+                        onCheckedChange = { onSetEveningCheck(it, state.eveningCheckHour) }
+                    )
+                }
+                if (state.eveningCheckEnabled) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.horizontalScroll(rememberScrollState())
+                    ) {
+                        listOf(18, 19, 20, 21).forEach { hr ->
+                            val active = state.eveningCheckHour == hr
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable { onSetEveningCheck(true, hr) }
+                            ) {
+                                Text(
+                                    text = "${hr}:00",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                OutlinedButton(
+                    onClick = onPreviewOnboarding,
+                    shape = CircleShape,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(SplashStrings.t(state.lang, "Ver pantalla de bienvenida (Onboarding)", "Preview welcome screen (Onboarding)"))
                 }
             }
 

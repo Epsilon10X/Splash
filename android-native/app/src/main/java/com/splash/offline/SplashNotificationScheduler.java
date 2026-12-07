@@ -28,12 +28,16 @@ public final class SplashNotificationScheduler {
     public static final String KEY_DAILY_PLAN_TIMES = "dailyPlanTimes";
     public static final String ACTION_RANDOM_PING = "com.splash.offline.ACTION_RANDOM_PING";
     public static final String ACTION_TIMER_DONE = "com.splash.offline.ACTION_TIMER_DONE";
+    public static final String ACTION_MORNING_RITUAL = "com.splash.offline.ACTION_MORNING_RITUAL";
+    public static final String ACTION_EVENING_CHECK = "com.splash.offline.ACTION_EVENING_CHECK";
     public static final String EXTRA_TIMER_TITLE = "timer_title";
     public static final String EXTRA_TIMER_BODY = "timer_body";
     public static final String EXTRA_TIMER_TOKEN = "timer_token";
     public static final String EXTRA_NOTIF_GOAL_ID = "splash_notif_goal_id";
     private static final int ALARM_REQ_CODE = 4040;
     private static final int TIMER_REQ_CODE = 4055;
+    private static final int MORNING_REQ_CODE = 4060;
+    private static final int EVENING_REQ_CODE = 4061;
     private static final long PENDING_NOTIF_MAX_AGE_MS = 24L * 60L * 60L * 1000L;
     private static final String[] DAY_KEYS = {"sun", "mon", "tue", "wed", "thu", "fri", "sat"};
 
@@ -136,6 +140,7 @@ public final class SplashNotificationScheduler {
 
     public static void scheduleNext(Context context, boolean forceReschedule) {
         if (context == null) return;
+        scheduleDailyRituals(context);
         AlarmManager alarmManager = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
         if (alarmManager == null) return;
 
@@ -449,5 +454,60 @@ public final class SplashNotificationScheduler {
     public static String[] pickRandomNotification(Context context) {
         PickedNotification p = pickRandomNotificationGoal(context);
         return new String[]{p.title, p.body};
+    }
+
+    public static void scheduleDailyRituals(Context context) {
+        if (context == null) return;
+        AlarmManager alarmManager = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+        if (alarmManager == null) return;
+        JSONObject payload = loadPayload(context);
+        boolean morningEnabled = payload == null || payload.optBoolean("morningRitualEnabled", true);
+        int morningHour = payload != null ? payload.optInt("morningRitualHour", 9) : 9;
+        boolean eveningEnabled = payload == null || payload.optBoolean("eveningCheckEnabled", true);
+        int eveningHour = payload != null ? payload.optInt("eveningCheckHour", 19) : 19;
+
+        scheduleDailyFixedAlarm(context, alarmManager, ACTION_MORNING_RITUAL, MORNING_REQ_CODE, morningEnabled, morningHour);
+        scheduleDailyFixedAlarm(context, alarmManager, ACTION_EVENING_CHECK, EVENING_REQ_CODE, eveningEnabled, eveningHour);
+    }
+
+    private static void scheduleDailyFixedAlarm(
+        Context context,
+        AlarmManager alarmManager,
+        String action,
+        int reqCode,
+        boolean enabled,
+        int hourOfDay
+    ) {
+        Intent intent = new Intent(context, SplashNotificationReceiver.class);
+        intent.setAction(action);
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            flags |= PendingIntent.FLAG_IMMUTABLE;
+        }
+        PendingIntent pi = PendingIntent.getBroadcast(context, reqCode, intent, flags);
+        if (!enabled) {
+            alarmManager.cancel(pi);
+            return;
+        }
+        Calendar target = Calendar.getInstance();
+        target.set(Calendar.HOUR_OF_DAY, Math.max(0, Math.min(23, hourOfDay)));
+        target.set(Calendar.MINUTE, 0);
+        target.set(Calendar.SECOND, 0);
+        target.set(Calendar.MILLISECOND, 0);
+        if (target.getTimeInMillis() <= System.currentTimeMillis() + 30_000L) {
+            target.add(Calendar.DAY_OF_YEAR, 1);
+        }
+        scheduleExactOrFallback(alarmManager, target.getTimeInMillis(), pi);
+    }
+
+    public static boolean isEnglishPayload(Context context) {
+        JSONObject payload = loadPayload(context);
+        return payload != null && "en".equals(payload.optString("lang", "es"));
+    }
+
+    public static int getPendingPrioritiesCountToday(Context context) {
+        JSONObject payload = loadPayload(context);
+        if (payload == null) return 0;
+        return Math.max(0, payload.optInt("pendingPrioritiesToday", 0));
     }
 }

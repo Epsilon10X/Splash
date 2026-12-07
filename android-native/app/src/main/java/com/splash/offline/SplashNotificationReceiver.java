@@ -66,6 +66,35 @@ public class SplashNotificationReceiver extends BroadcastReceiver {
             return;
         }
 
+        if (SplashNotificationScheduler.ACTION_MORNING_RITUAL.equals(action)) {
+            ensureChannel(context);
+            if (hasPermission(context)) {
+                boolean isEn = SplashNotificationScheduler.isEnglishPayload(context);
+                String title = isEn ? "Good morning · Splash" : "Buenos días · Splash";
+                String body = isEn
+                    ? "Pick your 3 real priorities for today (10 sec) and grow your 3D biome."
+                    : "Elige tus 3 prioridades reales de hoy (10 seg) y haz crecer tu bioma 3D.";
+                showSimpleOpenNotification(context, 4060, title, body);
+            }
+            SplashNotificationScheduler.scheduleDailyRituals(context);
+            return;
+        }
+
+        if (SplashNotificationScheduler.ACTION_EVENING_CHECK.equals(action)) {
+            ensureChannel(context);
+            int pending = SplashNotificationScheduler.getPendingPrioritiesCountToday(context);
+            if (hasPermission(context) && pending > 0) {
+                boolean isEn = SplashNotificationScheduler.isEnglishPayload(context);
+                String title = isEn ? "Close your day strong" : "Cierra el día con fuerza";
+                String body = isEn
+                    ? ("You still have " + pending + " priority left today. Tap to finish and grow your biome.")
+                    : ("Te quedan " + pending + " prioridades hoy. Entra 10 seg para cerrarlas y subir tu bioma.");
+                showSimpleOpenNotification(context, 4061, title, body);
+            }
+            SplashNotificationScheduler.scheduleDailyRituals(context);
+            return;
+        }
+
         if (SplashNotificationScheduler.ACTION_RANDOM_PING.equals(action)) {
             ensureChannel(context);
             boolean forceTest = intent.getBooleanExtra(EXTRA_FORCE_TEST, false);
@@ -106,6 +135,32 @@ public class SplashNotificationReceiver extends BroadcastReceiver {
             if (!forceTest) {
                 SplashNotificationScheduler.scheduleNext(context, true);
             }
+        }
+    }
+
+    private static void showSimpleOpenNotification(Context context, int notifId, String title, String body) {
+        Intent openIntent = new Intent(context, MainActivity.class);
+        openIntent.setFlags(
+            Intent.FLAG_ACTIVITY_NEW_TASK
+                | Intent.FLAG_ACTIVITY_SINGLE_TOP
+                | Intent.FLAG_ACTIVITY_CLEAR_TOP
+        );
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            flags |= PendingIntent.FLAG_IMMUTABLE;
+        }
+        PendingIntent pi = PendingIntent.getActivity(context, notifId, openIntent, flags);
+        NotificationCompat.Builder builder = new NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notif_splash)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setAutoCancel(true)
+            .setContentIntent(pi);
+        try {
+            NotificationManagerCompat.from(context).notify(notifId, builder.build());
+        } catch (SecurityException ignored) {
         }
     }
 

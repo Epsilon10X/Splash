@@ -265,6 +265,7 @@ fun TodayScreen(
         var showAddPriority by remember { mutableStateOf(false) }
         DailyPrioritiesCard(
             lang = state.lang,
+            userName = state.userName,
             todayIso = state.todayDateIso.ifBlank { LocalDate.now().toString() },
             priorities = state.dailyPriorities,
             onOpenAdd = { showAddPriority = true },
@@ -2100,6 +2101,7 @@ private fun BiomeCelebrationOverlay(
 @Composable
 private fun DailyPrioritiesCard(
     lang: AppLanguage,
+    userName: String,
     todayIso: String,
     priorities: List<DailyPriority>,
     onOpenAdd: () -> Unit,
@@ -2108,24 +2110,58 @@ private fun DailyPrioritiesCard(
     onDelete: (Long) -> Unit,
     onStartTimer: (DailyPriority) -> Unit
 ) {
+    val isDark = GoalCardPalettes.isSplashDarkTheme()
     val doneCount = priorities.count { it.isDoneOn(todayIso) }
     val targetTotal = priorities.size.coerceAtLeast(3)
     val allDone = priorities.isNotEmpty() && doneCount == priorities.size
+    val cleanName = userName.trim()
+
+    val cardBrush = if (isDark) {
+        if (allDone) {
+            Brush.linearGradient(listOf(Color(0xFF102A19), Color(0xFF0D2024)))
+        } else {
+            Brush.linearGradient(listOf(Color(0xFF13221A), Color(0xFF161D2C)))
+        }
+    } else {
+        if (allDone) {
+            Brush.linearGradient(listOf(Color(0xFFDFF4DD), Color(0xFFD8F0F2)))
+        } else {
+            Brush.linearGradient(listOf(Color(0xFFEAF6E3), Color(0xFFEAF0FF)))
+        }
+    }
+
+    val itemPalettes = if (isDark) {
+        listOf(
+            Triple(Color(0xFF162D1E), Color(0xFFA7F3B5), Color(0xFF28593A)),
+            Triple(Color(0xFF2F2010), Color(0xFFFFD099), Color(0xFF5A3B18)),
+            Triple(Color(0xFF12253A), Color(0xFFA8D6FF), Color(0xFF1F456B)),
+            Triple(Color(0xFF26183A), Color(0xFFD9C0FF), Color(0xFF472C6E))
+        )
+    } else {
+        listOf(
+            Triple(Color(0xFFD6F2D4), Color(0xFF134B22), Color(0xFF247A3C)),
+            Triple(Color(0xFFFFE5C7), Color(0xFF5C2F05), Color(0xFFC86A14)),
+            Triple(Color(0xFFD8EBFF), Color(0xFF0E3D6B), Color(0xFF1E6BB8)),
+            Triple(Color(0xFFECE0FF), Color(0xFF3E1C72), Color(0xFF6B3CC9))
+        )
+    }
 
     Surface(
-        shape = RoundedCornerShape(26.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(28.dp),
+        color = Color.Transparent,
         border = BorderStroke(
-            width = 1.dp,
-            color = if (allDone) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+            width = 1.2.dp,
+            color = if (allDone) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+            else MaterialTheme.colorScheme.primary.copy(alpha = if (isDark) 0.30f else 0.24f)
         ),
         modifier = Modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(28.dp))
+            .background(cardBrush)
             .animateContentSize()
     ) {
         Column(
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.padding(16.dp)
         ) {
             Row(
@@ -2139,23 +2175,27 @@ private fun DailyPrioritiesCard(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = SplashStrings.t(lang, "Tus prioridades de hoy", "Your priorities today"),
+                            text = if (cleanName.isNotEmpty()) {
+                                SplashStrings.t(lang, "Hoy · $cleanName", "Today · $cleanName")
+                            } else {
+                                SplashStrings.t(lang, "Tus prioridades de hoy", "Your priorities today")
+                            },
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.ExtraBold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Surface(
                             shape = CircleShape,
-                            color = if (allDone) MaterialTheme.colorScheme.primaryContainer
-                            else MaterialTheme.colorScheme.secondaryContainer
+                            color = if (allDone) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.tertiaryContainer
                         ) {
                             Text(
                                 text = "$doneCount/$targetTotal",
                                 style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = if (allDone) MaterialTheme.colorScheme.onPrimaryContainer
-                                else MaterialTheme.colorScheme.onSecondaryContainer,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                fontWeight = FontWeight.ExtraBold,
+                                color = if (allDone) MaterialTheme.colorScheme.onPrimary
+                                else MaterialTheme.colorScheme.onTertiaryContainer,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
                             )
                         }
                     }
@@ -2173,7 +2213,11 @@ private fun DailyPrioritiesCard(
                 if (priorities.size < 8) {
                     FilledTonalIconButton(
                         onClick = onOpenAdd,
-                        modifier = Modifier.size(36.dp)
+                        colors = androidx.compose.material3.IconButtonDefaults.filledTonalIconButtonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        ),
+                        modifier = Modifier.size(38.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Add,
@@ -2192,7 +2236,8 @@ private fun DailyPrioritiesCard(
                         "What 3 things will make today feel productive?"
                     ),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
 
                 val starters = if (lang == AppLanguage.EN) {
@@ -2216,76 +2261,92 @@ private fun DailyPrioritiesCard(
                                     modifier = Modifier.size(15.dp)
                                 )
                             },
-                            label = { Text(label, style = MaterialTheme.typography.labelMedium) }
+                            label = { Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold) }
                         )
                     }
                 }
 
-                FilledTonalButton(
+                Button(
                     onClick = onOpenAdd,
                     shape = CircleShape,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text(SplashStrings.t(lang, "Escribir mi prioridad", "Write my priority"))
+                    Text(SplashStrings.t(lang, "Escribir mi prioridad", "Write my priority"), fontWeight = FontWeight.Bold)
                 }
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    priorities.forEach { item ->
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    priorities.forEachIndexed { idx, item ->
                         val isDone = item.isDoneOn(todayIso)
+                        val (toneBg, toneFg, toneAccent) = itemPalettes[idx % itemPalettes.size]
+                        val rowBg = if (isDone) {
+                            if (isDark) Color(0xFF102A18) else Color(0xFFCFF0D4)
+                        } else {
+                            toneBg
+                        }
+                        val rowFg = if (isDone) {
+                            if (isDark) Color(0xFF8BE8A2) else Color(0xFF145225)
+                        } else {
+                            toneFg
+                        }
                         Surface(
-                            shape = RoundedCornerShape(18.dp),
-                            color = if (isDone) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f)
-                            else MaterialTheme.colorScheme.surfaceContainer,
+                            shape = RoundedCornerShape(20.dp),
+                            color = rowBg,
+                            border = BorderStroke(
+                                width = 1.dp,
+                                color = if (isDone) rowFg.copy(alpha = 0.35f) else toneAccent.copy(alpha = if (isDark) 0.45f else 0.25f)
+                            ),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(18.dp))
+                                .clip(RoundedCornerShape(20.dp))
                                 .clickable { onToggle(item.id) }
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                                modifier = Modifier.padding(horizontal = 13.dp, vertical = 11.dp)
                             ) {
                                 Icon(
                                     imageVector = if (isDone) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
                                     contentDescription = null,
-                                    tint = if (isDone) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(22.dp)
+                                    tint = if (isDone) rowFg else toneAccent,
+                                    modifier = Modifier.size(24.dp)
                                 )
 
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = item.title,
                                         style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = if (isDone) FontWeight.Medium else FontWeight.SemiBold,
+                                        fontWeight = if (isDone) FontWeight.SemiBold else FontWeight.Bold,
                                         textDecoration = if (isDone) TextDecoration.LineThrough else TextDecoration.None,
-                                        color = if (isDone) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                                        color = rowFg.copy(alpha = if (isDone) 0.78f else 1f),
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
                                     ) {
                                         if (item.isDailyHabit) {
                                             Icon(
                                                 imageVector = Icons.Rounded.Repeat,
                                                 contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.primary,
+                                                tint = rowFg.copy(alpha = 0.85f),
                                                 modifier = Modifier.size(12.dp)
                                             )
                                             Text(
-                                                text = SplashStrings.t(lang, "Diario · ${item.focusMinutes}m", "Daily · ${item.focusMinutes}m"),
+                                                text = SplashStrings.t(lang, "Hábito · ${item.focusMinutes}m · +5 pts", "Habit · ${item.focusMinutes}m · +5 pts"),
                                                 style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.primary
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = rowFg.copy(alpha = 0.80f)
                                             )
                                         } else {
                                             Text(
-                                                text = SplashStrings.t(lang, "Hoy · ${item.focusMinutes}m", "Today · ${item.focusMinutes}m"),
+                                                text = SplashStrings.t(lang, "Hoy · ${item.focusMinutes}m · +5 pts", "Today · ${item.focusMinutes}m · +5 pts"),
                                                 style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = rowFg.copy(alpha = 0.80f)
                                             )
                                         }
                                     }
@@ -2294,12 +2355,16 @@ private fun DailyPrioritiesCard(
                                 if (!isDone) {
                                     FilledTonalIconButton(
                                         onClick = { onStartTimer(item) },
-                                        modifier = Modifier.size(32.dp)
+                                        colors = androidx.compose.material3.IconButtonDefaults.filledTonalIconButtonColors(
+                                            containerColor = toneAccent,
+                                            contentColor = Color.White
+                                        ),
+                                        modifier = Modifier.size(34.dp)
                                     ) {
                                         Icon(
                                             imageVector = Icons.Rounded.PlayArrow,
                                             contentDescription = SplashStrings.t(lang, "Iniciar temporizador", "Start timer"),
-                                            modifier = Modifier.size(18.dp)
+                                            modifier = Modifier.size(19.dp)
                                         )
                                     }
                                 }
@@ -2311,7 +2376,7 @@ private fun DailyPrioritiesCard(
                                     Icon(
                                         imageVector = Icons.Rounded.Close,
                                         contentDescription = SplashStrings.t(lang, "Eliminar", "Delete"),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                        tint = rowFg.copy(alpha = 0.65f),
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }

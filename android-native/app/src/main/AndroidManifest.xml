@@ -74,6 +74,8 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
                 <action android:name="com.splash.offline.ACTION_RANDOM_PING" />
                 <action android:name="com.splash.offline.ACTION_TIMER_DONE" />
+                <action android:name="com.splash.offline.ACTION_MORNING_RITUAL" />
+                <action android:name="com.splash.offline.ACTION_EVENING_CHECK" />
             </intent-filter>
         </receiver>
 

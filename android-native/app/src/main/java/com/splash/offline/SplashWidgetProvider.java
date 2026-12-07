@@ -40,9 +40,11 @@ public class SplashWidgetProvider extends AppWidgetProvider {
         String flash1Title = prefs.getString("flash1Title", prefs.getString("goal2Title", "Respirar aire fresco"));
         String flash1Sub = prefs.getString("flash1Sub", "Flash · 2 min");
         boolean flash1Done = prefs.getBoolean("flash1Done", false);
+        long prio1Id = prefs.getLong("prio1Id", -1L);
         String flash2Title = prefs.getString("flash2Title", "Postura y agua");
         String flash2Sub = prefs.getString("flash2Sub", "Flash · 2 min");
         boolean flash2Done = prefs.getBoolean("flash2Done", false);
+        long prio2Id = prefs.getLong("prio2Id", -1L);
         String themeMode = prefs.getString("themeMode", "auto");
 
         Intent launchIntent = new Intent(context, MainActivity.class);
@@ -52,6 +54,22 @@ public class SplashWidgetProvider extends AppWidgetProvider {
             flags |= PendingIntent.FLAG_IMMUTABLE;
         }
         PendingIntent pendingIntent = PendingIntent.getActivity(context, 0, launchIntent, flags);
+        PendingIntent tile1PendingIntent = pendingIntent;
+        if (prio1Id > 0L) {
+            Intent p1Intent = new Intent(context, MainActivity.class);
+            p1Intent.setAction("com.splash.offline.WIDGET_TOGGLE_PRIORITY_1");
+            p1Intent.putExtra("splash_toggle_priority_id", prio1Id);
+            p1Intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            tile1PendingIntent = PendingIntent.getActivity(context, 4101, p1Intent, flags);
+        }
+        PendingIntent tile2PendingIntent = pendingIntent;
+        if (prio2Id > 0L) {
+            Intent p2Intent = new Intent(context, MainActivity.class);
+            p2Intent.setAction("com.splash.offline.WIDGET_TOGGLE_PRIORITY_2");
+            p2Intent.putExtra("splash_toggle_priority_id", prio2Id);
+            p2Intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            tile2PendingIntent = PendingIntent.getActivity(context, 4102, p2Intent, flags);
+        }
         Bitmap biomeBitmap = loadBiomeBitmap(context);
 
         int pendingTitleColor = Color.parseColor("#FFF8EE");
@@ -101,6 +119,8 @@ public class SplashWidgetProvider extends AppWidgetProvider {
             views.setTextColor(R.id.widget_goal_15m_sub, flash2Done ? doneSubColor : pendingSubColor);
 
             views.setOnClickPendingIntent(R.id.widget_root, pendingIntent);
+            views.setOnClickPendingIntent(R.id.widget_tile_rapido, tile1PendingIntent);
+            views.setOnClickPendingIntent(R.id.widget_tile_medio, tile2PendingIntent);
             appWidgetManager.updateAppWidget(appWidgetId, views);
         }
     }

@@ -123,6 +123,11 @@ class MainActivity : ComponentActivity() {
             intent.removeExtra("splash_timer_min")
             viewModel.openWidgetTimer(mins)
         }
+        val togglePrioId = intent.getLongExtra("splash_toggle_priority_id", -1L)
+        if (togglePrioId > 0L) {
+            intent.removeExtra("splash_toggle_priority_id")
+            viewModel.toggleDailyPriority(togglePrioId)
+        }
     }
 
     private fun requestNotificationPermissionIfNeeded() {

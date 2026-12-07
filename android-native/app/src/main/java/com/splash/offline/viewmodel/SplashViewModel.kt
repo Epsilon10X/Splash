@@ -1342,6 +1342,73 @@ class SplashViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun setMorningRitual(enabled: Boolean, hour: Int) {
+        val clamped = hour.coerceIn(6, 12)
+        updateAndPersist(forceRescheduleNotifs = true) {
+            it.copy(morningRitualEnabled = enabled, morningRitualHour = clamped)
+        }
+    }
+
+    fun setEveningCheck(enabled: Boolean, hour: Int) {
+        val clamped = hour.coerceIn(17, 22)
+        updateAndPersist(forceRescheduleNotifs = true) {
+            it.copy(eveningCheckEnabled = enabled, eveningCheckHour = clamped)
+        }
+    }
+
+    fun setOnboardingPreview(open: Boolean) {
+        _uiState.update { it.copy(showOnboardingPreview = open, isSettingsOpen = if (open) false else it.isSettingsOpen) }
+    }
+
+    fun skipOnboarding() {
+        updateAndPersist { it.copy(hasCompletedOnboarding = true, showOnboardingPreview = false) }
+    }
+
+    fun completeOnboarding(
+        userName: String,
+        userGoalFocus: String,
+        selectedHabits: List<String>,
+        morningEnabled: Boolean,
+        morningHour: Int,
+        eveningEnabled: Boolean,
+        eveningHour: Int
+    ) {
+        val now = System.currentTimeMillis()
+        val cleanName = userName.trim().take(28)
+        val cleanFocus = userGoalFocus.trim().take(60)
+        updateAndPersist(forceRescheduleNotifs = true) { cur ->
+            val existingTitles = cur.dailyPriorities.map { it.title.lowercase() }.toSet()
+            val added = selectedHabits
+                .map { it.trim().take(64) }
+                .filter { it.isNotEmpty() && it.lowercase() !in existingTitles }
+                .mapIndexed { idx, title ->
+                    DailyPriority(
+                        id = now + idx + 1L,
+                        title = title,
+                        isDailyHabit = true,
+                        doneDateIso = null,
+                        focusMinutes = 25
+                    )
+                }
+            cur.copy(
+                userName = if (cleanName.isNotEmpty()) cleanName else cur.userName,
+                userGoalFocus = if (cleanFocus.isNotEmpty()) cleanFocus else cur.userGoalFocus,
+                dailyPriorities = (cur.dailyPriorities + added).take(8),
+                morningRitualEnabled = morningEnabled,
+                morningRitualHour = morningHour.coerceIn(6, 12),
+                eveningCheckEnabled = eveningEnabled,
+                eveningCheckHour = eveningHour.coerceIn(17, 22),
+                hasCompletedOnboarding = true,
+                showOnboardingPreview = false,
+                toastMessage = if (cleanName.isNotEmpty()) {
+                    SplashStrings.t(cur.lang, "¡Bienvenido, $cleanName! Tus hábitos ya están en Hoy", "Welcome, $cleanName! Your habits are live in Today")
+                } else {
+                    SplashStrings.t(cur.lang, "Listo · tus hábitos ya están en Hoy", "Ready · your habits are live in Today")
+                }
+            )
+        }
+    }
+
     fun switchLanguage(target: AppLanguage) {
         if (_uiState.value.lang == target) return
         viewModelScope.launch {
