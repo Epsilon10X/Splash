@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -43,6 +44,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -54,7 +56,10 @@ import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RotateRight
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Terrain
@@ -65,11 +70,13 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
@@ -94,12 +101,15 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import com.splash.offline.R
 import com.splash.offline.data.AppLanguage
 import com.splash.offline.data.BiomeCelebrationEvent
+import com.splash.offline.data.DailyPriority
 import com.splash.offline.data.GoalCategory
 import com.splash.offline.ui.theme.GoalCardPalettes
 import com.splash.offline.data.GoalItem
@@ -108,6 +118,7 @@ import com.splash.offline.data.SplashStrings
 import com.splash.offline.data.SplashUiState
 import com.splash.offline.data.TimeBucket
 import com.splash.offline.ui.components.BiomeDioramaCanvas
+import java.time.LocalDate
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -131,6 +142,10 @@ fun TodayScreen(
     onOpenSettings: () -> Unit,
     onOpen3D: () -> Unit,
     onSwitchBiome: (Int) -> Unit,
+    onAddPriority: (String, Boolean, Int) -> Unit,
+    onTogglePriority: (Long) -> Unit,
+    onDeletePriority: (Long) -> Unit,
+    onStartPriorityTimer: (DailyPriority) -> Unit,
     onSelectBucket: (TimeBucket) -> Unit,
     onReroll: () -> Unit,
     onRequestExtraGoal: (TimeBucket) -> Unit,
@@ -246,6 +261,30 @@ fun TodayScreen(
             onClearCelebration = onClearCelebration
         )
 
+        // Core Daily Productivity Panel: User's Real Priorities & Daily Habits
+        var showAddPriority by remember { mutableStateOf(false) }
+        DailyPrioritiesCard(
+            lang = state.lang,
+            todayIso = state.todayDateIso.ifBlank { LocalDate.now().toString() },
+            priorities = state.dailyPriorities,
+            onOpenAdd = { showAddPriority = true },
+            onQuickAdd = { title, isHabit -> onAddPriority(title, isHabit, 25) },
+            onToggle = onTogglePriority,
+            onDelete = onDeletePriority,
+            onStartTimer = onStartPriorityTimer
+        )
+
+        if (showAddPriority) {
+            AddPriorityDialog(
+                lang = state.lang,
+                onDismiss = { showAddPriority = false },
+                onConfirm = { title, isHabit, mins ->
+                    onAddPriority(title, isHabit, mins)
+                    showAddPriority = false
+                }
+            )
+        }
+
         val isDark = GoalCardPalettes.isSplashDarkTheme()
         val notifiedGoal = state.notifiedGoalId?.let { nid ->
             state.catalog.firstOrNull { it.id == nid && !it.isHidden }
@@ -312,18 +351,18 @@ fun TodayScreen(
             val statusText = when (state.timeBucket) {
                 TimeBucket.QUICK_2M -> SplashStrings.t(
                     state.lang,
-                    "Flash (2 min) · Bioma hoy: ${state.quickUsedToday.coerceAtMost(2)}/2 (+2 pts)",
-                    "Flash (2 min) · Biome today: ${state.quickUsedToday.coerceAtMost(2)}/2 (+2 pts)"
+                    "Flash (2 min) · Bioma hoy: ${state.quickUsedToday.coerceAtMost(2)}/2 (+3 pts)",
+                    "Flash (2 min) · Biome today: ${state.quickUsedToday.coerceAtMost(2)}/2 (+3 pts)"
                 )
                 TimeBucket.MEDIUM_15M -> SplashStrings.t(
                     state.lang,
-                    "15 min · Bioma hoy: ${state.mediumUsedToday.coerceAtMost(1)}/1 (+3 pts)",
-                    "15 min · Biome today: ${state.mediumUsedToday.coerceAtMost(1)}/1 (+3 pts)"
+                    "15 min · Bioma hoy: ${state.mediumUsedToday.coerceAtMost(1)}/1 (+5 pts)",
+                    "15 min · Biome today: ${state.mediumUsedToday.coerceAtMost(1)}/1 (+5 pts)"
                 )
                 TimeBucket.WEEKLY -> SplashStrings.t(
                     state.lang,
-                    "Semanal · Bioma esta semana: ${state.weeklyUsedThisWeek.coerceAtMost(4)}/4 (+4 pts)",
-                    "Weekly · Biome this week: ${state.weeklyUsedThisWeek.coerceAtMost(4)}/4 (+4 pts)"
+                    "Semanal · Bioma esta semana: ${state.weeklyUsedThisWeek.coerceAtMost(4)}/4 (+6 pts)",
+                    "Weekly · Biome this week: ${state.weeklyUsedThisWeek.coerceAtMost(4)}/4 (+6 pts)"
                 )
             }
             Text(
@@ -367,8 +406,8 @@ fun TodayScreen(
                                 title = SplashStrings.t(state.lang, "Objetivos Flash Completados (2/2)", "Flash Goals Completed (2/2)"),
                                 subtitle = SplashStrings.t(
                                     state.lang,
-                                    "Ya completaste todos los Flash de hoy. Si haces objetivos extra cuentan para tu racha y Muro Real, pero NO suman puntos al bioma.",
-                                    "You finished all Flash goals for today. Extra goals count for your streak and Real Wall, NOT for biome XP."
+                                    "Ya completaste tus Flash de hoy. Si haces objetivos extra siguen sumando (+1 pt al bioma) y cuentan para tu racha.",
+                                    "You finished today's Flash goals. Extra goals still earn +1 biome pt and count for your streak."
                                 ),
                                 onDoExtra = { onRequestExtraGoal(TimeBucket.QUICK_2M) },
                                 onOpenCatalog = onOpenCatalog
@@ -403,8 +442,8 @@ fun TodayScreen(
                                 title = SplashStrings.t(state.lang, "Objetivo Medio Completado (1/1)", "Medium Goal Completed (1/1)"),
                                 subtitle = SplashStrings.t(
                                     state.lang,
-                                    "Ya completaste tu objetivo Medio de hoy. Si haces objetivos extra cuentan para tu racha y Muro Real, pero NO suman puntos al bioma.",
-                                    "You finished today's Medium goal. Extra goals count for your streak and Real Wall, NOT for biome XP."
+                                    "Ya completaste tu objetivo Medio de hoy. Si haces objetivos extra siguen sumando (+2 pts al bioma) y cuentan para tu racha.",
+                                    "You finished today's Medium goal. Extra goals still earn +2 biome pts and count for your streak."
                                 ),
                                 onDoExtra = { onRequestExtraGoal(TimeBucket.MEDIUM_15M) },
                                 onOpenCatalog = onOpenCatalog
@@ -439,8 +478,8 @@ fun TodayScreen(
                                 title = SplashStrings.t(state.lang, "Objetivos Semanales Completados (4/4)", "Weekly Goals Completed (4/4)"),
                                 subtitle = SplashStrings.t(
                                     state.lang,
-                                    "Ya completaste tus 4 objetivos semanales de esta semana. Si haces objetivos extra cuentan para tu racha y Muro Real, pero NO suman puntos al bioma.",
-                                    "You finished your 4 weekly goals this week. Extra goals count for your streak and Real Wall, NOT for biome XP."
+                                    "Ya completaste tus 4 objetivos semanales de esta semana. Si haces objetivos extra siguen sumando (+2 pts al bioma) y cuentan para tu racha.",
+                                    "You finished your 4 weekly goals this week. Extra goals still earn +2 biome pts and count for your streak."
                                 ),
                                 onDoExtra = { onRequestExtraGoal(TimeBucket.WEEKLY) },
                                 onOpenCatalog = onOpenCatalog
@@ -2053,6 +2092,330 @@ private fun BiomeCelebrationOverlay(
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.ExtraBold
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DailyPrioritiesCard(
+    lang: AppLanguage,
+    todayIso: String,
+    priorities: List<DailyPriority>,
+    onOpenAdd: () -> Unit,
+    onQuickAdd: (String, Boolean) -> Unit,
+    onToggle: (Long) -> Unit,
+    onDelete: (Long) -> Unit,
+    onStartTimer: (DailyPriority) -> Unit
+) {
+    val doneCount = priorities.count { it.isDoneOn(todayIso) }
+    val targetTotal = priorities.size.coerceAtLeast(3)
+    val allDone = priorities.isNotEmpty() && doneCount == priorities.size
+
+    Surface(
+        shape = RoundedCornerShape(26.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (allDone) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .animateContentSize()
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.padding(16.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = SplashStrings.t(lang, "Tus prioridades de hoy", "Your priorities today"),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Surface(
+                            shape = CircleShape,
+                            color = if (allDone) MaterialTheme.colorScheme.primaryContainer
+                            else MaterialTheme.colorScheme.secondaryContainer
+                        ) {
+                            Text(
+                                text = "$doneCount/$targetTotal",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = if (allDone) MaterialTheme.colorScheme.onPrimaryContainer
+                                else MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                    Text(
+                        text = if (allDone) {
+                            SplashStrings.t(lang, "Día encarrilado · tu bioma ha crecido hoy", "Day on track · your biome grew today")
+                        } else {
+                            SplashStrings.t(lang, "1 toque para completar (+5 pts) o activa el temporizador", "1 tap to complete (+5 pts) or start focus timer")
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                if (priorities.size < 8) {
+                    FilledTonalIconButton(
+                        onClick = onOpenAdd,
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Add,
+                            contentDescription = SplashStrings.t(lang, "Añadir prioridad", "Add priority"),
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
+
+            if (priorities.isEmpty()) {
+                Text(
+                    text = SplashStrings.t(
+                        lang,
+                        "¿Qué 3 cosas harán que hoy haya merecido la pena?",
+                        "What 3 things will make today feel productive?"
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                val starters = if (lang == AppLanguage.EN) {
+                    listOf("Work on my project" to false, "Workout 30 min" to true, "Read 15 min" to true)
+                } else {
+                    listOf("Avanzar mi proyecto" to false, "Entrenar 30 min" to true, "Leer 15 min" to true)
+                }
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    starters.forEach { (label, isHabit) ->
+                        FilterChip(
+                            selected = false,
+                            onClick = { onQuickAdd(label, isHabit) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.Add,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            },
+                            label = { Text(label, style = MaterialTheme.typography.labelMedium) }
+                        )
+                    }
+                }
+
+                FilledTonalButton(
+                    onClick = onOpenAdd,
+                    shape = CircleShape,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(SplashStrings.t(lang, "Escribir mi prioridad", "Write my priority"))
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    priorities.forEach { item ->
+                        val isDone = item.isDoneOn(todayIso)
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = if (isDone) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f)
+                            else MaterialTheme.colorScheme.surfaceContainer,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(18.dp))
+                                .clickable { onToggle(item.id) }
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (isDone) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                                    contentDescription = null,
+                                    tint = if (isDone) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(22.dp)
+                                )
+
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = item.title,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = if (isDone) FontWeight.Medium else FontWeight.SemiBold,
+                                        textDecoration = if (isDone) TextDecoration.LineThrough else TextDecoration.None,
+                                        color = if (isDone) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        if (item.isDailyHabit) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Repeat,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(12.dp)
+                                            )
+                                            Text(
+                                                text = SplashStrings.t(lang, "Diario · ${item.focusMinutes}m", "Daily · ${item.focusMinutes}m"),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                        } else {
+                                            Text(
+                                                text = SplashStrings.t(lang, "Hoy · ${item.focusMinutes}m", "Today · ${item.focusMinutes}m"),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                }
+
+                                if (!isDone) {
+                                    FilledTonalIconButton(
+                                        onClick = { onStartTimer(item) },
+                                        modifier = Modifier.size(32.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.PlayArrow,
+                                            contentDescription = SplashStrings.t(lang, "Iniciar temporizador", "Start timer"),
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+
+                                IconButton(
+                                    onClick = { onDelete(item.id) },
+                                    modifier = Modifier.size(28.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = SplashStrings.t(lang, "Eliminar", "Delete"),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AddPriorityDialog(
+    lang: AppLanguage,
+    onDismiss: () -> Unit,
+    onConfirm: (String, Boolean, Int) -> Unit
+) {
+    var title by remember { mutableStateOf("") }
+    var isDailyHabit by remember { mutableStateOf(false) }
+    var focusMinutes by remember { mutableStateOf(25) }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(28.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            tonalElevation = 6.dp,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.padding(20.dp)
+            ) {
+                Text(
+                    text = SplashStrings.t(lang, "Nueva prioridad real", "New real priority"),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
+                )
+
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it.take(64) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(18.dp),
+                    label = { Text(SplashStrings.t(lang, "¿Qué quieres sacar hoy?", "What do you want to get done?")) },
+                    placeholder = {
+                        Text(SplashStrings.t(lang, "Ej. Entrenar, estudiar 1 tema, facturas...", "e.g. Workout, study 1 chapter, invoices..."))
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = !isDailyHabit,
+                        onClick = { isDailyHabit = false },
+                        label = { Text(SplashStrings.t(lang, "Solo hoy", "Today only")) }
+                    )
+                    FilterChip(
+                        selected = isDailyHabit,
+                        onClick = { isDailyHabit = true },
+                        leadingIcon = {
+                            Icon(Icons.Rounded.Repeat, contentDescription = null, modifier = Modifier.size(16.dp))
+                        },
+                        label = { Text(SplashStrings.t(lang, "Hábito diario", "Daily habit")) }
+                    )
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = SplashStrings.t(lang, "Bloque de enfoque", "Focus block"),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(5, 15, 25, 45).forEach { m ->
+                            FilterChip(
+                                selected = focusMinutes == m,
+                                onClick = { focusMinutes = m },
+                                label = { Text("${m}m") }
+                            )
+                        }
+                    }
+                }
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    FilledTonalButton(
+                        onClick = onDismiss,
+                        shape = CircleShape,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(SplashStrings.t(lang, "Cancelar", "Cancel"))
+                    }
+                    Button(
+                        onClick = { onConfirm(title.trim(), isDailyHabit, focusMinutes) },
+                        enabled = title.trim().isNotEmpty(),
+                        shape = CircleShape,
+                        modifier = Modifier.weight(1.3f)
+                    ) {
+                        Text(SplashStrings.t(lang, "Añadir", "Add"), fontWeight = FontWeight.Bold)
+                    }
+                }
             }
         }
     }

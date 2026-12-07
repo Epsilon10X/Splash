@@ -59,10 +59,9 @@ fun PastSelfMessageDialog(
     onConfirm: (String?) -> Unit
 ) {
     val goal = pending.goal
-    val isMandatory = goal.category == GoalCategory.MEDIO || goal.category == GoalCategory.LARGO
     var note by remember(goal.id) { mutableStateOf("") }
     val trimmed = note.trim()
-    val canConfirm = !isMandatory || trimmed.isNotEmpty()
+    val hasNoteOrPhoto = trimmed.isNotEmpty() || !pending.photoPath.isNullOrBlank()
     val attachedThumb = remember(pending.photoPath) {
         pending.photoPath?.let { path ->
             if (File(path).exists()) BitmapFactory.decodeFile(path)?.asImageBitmap() else null
@@ -116,37 +115,25 @@ fun PastSelfMessageDialog(
                     shape = RoundedCornerShape(18.dp),
                     label = {
                         Text(
-                            if (isMandatory) {
-                                SplashStrings.t(lang, "Escribe cómo fue o qué te llevas (obligatorio)", "Write how it went or your takeaway (required)")
-                            } else {
-                                SplashStrings.t(lang, "Nota rápida (opcional)", "Quick note (optional)")
-                            }
+                            SplashStrings.t(lang, "Nota rápida (opcional)", "Quick note (optional)")
                         )
                     },
                     placeholder = {
                         Text(
                             SplashStrings.t(
                                 lang,
-                                "Ej. Qué leí, cómo me sentí o qué pensé hoy...",
-                                "e.g. What I read, felt, or realized today..."
+                                "Ej. Qué saqué adelante, cómo me sentí o qué pensé hoy...",
+                                "e.g. What I got done, felt, or realized today..."
                             )
                         )
                     },
                     supportingText = {
                         Text(
-                            if (isMandatory) {
-                                SplashStrings.t(
-                                    lang,
-                                    "Obligatorio en objetivos Medios y Semanales para guardarlo en Recuerdos.",
-                                    "Required for Medium & Weekly goals to save into Memories."
-                                )
-                            } else {
-                                SplashStrings.t(
-                                    lang,
-                                    "Opcional en objetivos Flash.",
-                                    "Optional on Flash goals."
-                                )
-                            }
+                            SplashStrings.t(
+                                lang,
+                                "Siempre opcional · si añades nota o foto se guarda en Recuerdos.",
+                                "Always optional · any note or photo is saved into Memories."
+                            )
                         )
                     },
                     modifier = Modifier.fillMaxWidth()
@@ -241,11 +228,17 @@ fun PastSelfMessageDialog(
                     }
                     Button(
                         onClick = { onConfirm(trimmed.ifEmpty { null }) },
-                        enabled = canConfirm,
                         shape = CircleShape,
                         modifier = Modifier.weight(1.35f)
                     ) {
-                        Text(SplashStrings.t(lang, "Completar", "Complete"), fontWeight = FontWeight.Bold)
+                        Text(
+                            text = if (hasNoteOrPhoto) {
+                                SplashStrings.t(lang, "Guardar y completar", "Save & complete")
+                            } else {
+                                SplashStrings.t(lang, "Completar", "Complete")
+                            },
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
             }

@@ -118,6 +118,16 @@ data class DaySchedule(
     val hours: Set<Int>
 )
 
+data class DailyPriority(
+    val id: Long,
+    val title: String,
+    val isDailyHabit: Boolean = false,
+    val doneDateIso: String? = null,
+    val focusMinutes: Int = 25
+) {
+    fun isDoneOn(todayIso: String): Boolean = !doneDateIso.isNullOrBlank() && doneDateIso == todayIso
+}
+
 data class ActiveSession(
     val sessionKey: String,
     val goal: GoalItem,
@@ -131,7 +141,9 @@ data class ActiveSession(
     val isBiomeMission: Boolean = false,
     val isExtra: Boolean = false,
     val isFromWidget: Boolean = false,
-    val isFromNotification: Boolean = false
+    val isFromNotification: Boolean = false,
+    val priorityId: Long? = null,
+    val strictMode: Boolean = false
 )
 
 data class PendingCameraGoal(
@@ -197,6 +209,7 @@ data class SplashUiState(
     val notifiedGoalId: Int? = null,
     val biomeCelebration: BiomeCelebrationEvent? = null,
     val dailyNotifCount: Int = 4,
+    val dailyPriorities: List<DailyPriority> = emptyList(),
     val savedTimerRemainingSec: Map<String, Int> = emptyMap(),
     val catalog: List<GoalItem> = emptyList(),
     val completions: List<CompletionLog> = emptyList(),

@@ -248,6 +248,28 @@ class SplashRepository(private val context: Context) {
                 }
             }
 
+            val priorities = mutableListOf<DailyPriority>()
+            o.optJSONArray("dailyPriorities")?.let { pArr ->
+                for (i in 0 until pArr.length()) {
+                    val po = pArr.optJSONObject(i) ?: continue
+                    val title = po.optString("title", "").trim()
+                    if (title.isEmpty()) continue
+                    val isHabit = po.optBoolean("isDailyHabit", false)
+                    val doneIso = po.optString("doneDateIso", "").ifBlank { null }
+                    // Auto-clear yesterday's completed one-off tasks each morning
+                    if (!isHabit && doneIso != null && doneIso != todayIso) continue
+                    priorities.add(
+                        DailyPriority(
+                            id = po.optLong("id", System.currentTimeMillis() + i),
+                            title = title,
+                            isDailyHabit = isHabit,
+                            doneDateIso = if (doneIso == todayIso) todayIso else null,
+                            focusMinutes = po.optInt("focusMinutes", 25).coerceIn(5, 90)
+                        )
+                    )
+                }
+            }
+
             SplashUiState(
                 lang = lang,
                 themeMode = themeMode,
@@ -267,6 +289,7 @@ class SplashRepository(private val context: Context) {
                 currentMediumIds = medIds,
                 currentWeeklyIds = weeklyIds,
                 dailyNotifCount = o.optInt("dailyNotifCount", 4).coerceIn(2, 7),
+                dailyPriorities = priorities,
                 savedTimerRemainingSec = savedTimers,
                 catalog = mergedCatalog,
                 completions = completions,
@@ -313,6 +336,19 @@ class SplashRepository(private val context: Context) {
         val timersObj = JSONObject()
         state.savedTimerRemainingSec.forEach { (k, v) -> if (v > 0) timersObj.put(k, v) }
         o.put("savedTimers", timersObj)
+
+        val prioArr = JSONArray()
+        state.dailyPriorities.forEach { p ->
+            prioArr.put(
+                JSONObject()
+                    .put("id", p.id)
+                    .put("title", p.title)
+                    .put("isDailyHabit", p.isDailyHabit)
+                    .put("doneDateIso", p.doneDateIso ?: "")
+                    .put("focusMinutes", p.focusMinutes)
+            )
+        }
+        o.put("dailyPriorities", prioArr)
 
         val xpObj = JSONObject()
         state.biomeXpById.forEach { (k, v) -> xpObj.put(k, v) }

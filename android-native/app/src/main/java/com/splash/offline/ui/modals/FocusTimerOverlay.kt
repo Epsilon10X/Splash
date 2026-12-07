@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RestartAlt
@@ -27,6 +29,8 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -54,6 +58,8 @@ fun FocusTimerOverlay(
     isAudioPlaying: Boolean,
     onToggleRunning: () -> Unit,
     onResetTimer: () -> Unit,
+    onSelectMinutes: (Int) -> Unit = {},
+    onToggleStrictMode: () -> Unit = {},
     onTick: () -> Unit,
     onToggleAudio: () -> Unit,
     onComplete: () -> Unit,
@@ -76,10 +82,11 @@ fun FocusTimerOverlay(
 
     val statusText = when {
         session.isFinished -> SplashStrings.t(lang, "Tiempo completado", "Time completed")
-        session.isRunning -> SplashStrings.t(lang, "En curso · puedes apagar la pantalla", "Running · screen can turn off")
+        session.isRunning && session.strictMode -> SplashStrings.t(lang, "Modo estricto · no salgas de la app", "Strict mode · stay in the app")
+        session.isRunning -> SplashStrings.t(lang, "En curso · sigue activo en segundo plano", "Running · keeps going in background")
         session.pausedByAppExit -> SplashStrings.t(lang, "Pausado al salir · progreso guardado", "Paused on exit · progress saved")
         hasPartialProgress -> SplashStrings.t(lang, "En pausa · progreso guardado", "Paused · progress saved")
-        else -> SplashStrings.t(lang, "Listo · pulsa Activar", "Ready · tap Start")
+        else -> SplashStrings.t(lang, "Listo · elige minutos y pulsa Activar", "Ready · pick minutes & tap Start")
     }
 
     val startButtonLabel = when {
@@ -155,7 +162,30 @@ fun FocusTimerOverlay(
                 )
             }
 
-            Spacer(Modifier.height(28.dp))
+            if (!session.isRunning && !hasPartialProgress) {
+                Spacer(Modifier.height(14.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    listOf(5, 15, 25, 45).forEach { m ->
+                        val selected = session.durationMinutes == m
+                        FilterChip(
+                            selected = selected,
+                            onClick = { onSelectMinutes(m) },
+                            label = { Text("${m}m", fontWeight = FontWeight.SemiBold) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = Color(0xFF15191F),
+                                labelColor = Color(0xFFC2C9C4),
+                                selectedContainerColor = Color(0xFF234717),
+                                selectedLabelColor = Color(0xFFE2F4C8)
+                            )
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(22.dp))
 
             Box(
                 contentAlignment = Alignment.Center,
@@ -253,7 +283,28 @@ fun FocusTimerOverlay(
                         modifier = Modifier.size(20.dp)
                     )
                     Spacer(Modifier.width(8.dp))
-                    Text(SplashStrings.t(lang, "Sonido suave", "Soft sound"))
+                    Text(SplashStrings.t(lang, "Sonido", "Sound"))
+                }
+
+                FilledTonalButton(
+                    onClick = onToggleStrictMode,
+                    shape = CircleShape,
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = if (session.strictMode) Color(0xFF3A2914) else Color(0xFF181B20),
+                        contentColor = if (session.strictMode) Color(0xFFFFD89B) else Color(0xFFCFD6D1)
+                    ),
+                    modifier = Modifier.height(50.dp)
+                ) {
+                    Icon(
+                        imageVector = if (session.strictMode) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        if (session.strictMode) SplashStrings.t(lang, "Estricto", "Strict")
+                        else SplashStrings.t(lang, "Flexible", "Flexible")
+                    )
                 }
             }
 

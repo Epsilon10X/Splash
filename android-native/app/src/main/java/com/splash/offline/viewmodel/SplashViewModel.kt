@@ -20,6 +20,7 @@ import com.splash.offline.data.BiomeCelebrationEvent
 import com.splash.offline.data.BiomeLayoutMode
 import com.splash.offline.data.CatalogFilter
 import com.splash.offline.data.CompletionLog
+import com.splash.offline.data.DailyPriority
 import com.splash.offline.data.DaySchedule
 import com.splash.offline.data.GoalCategory
 import com.splash.offline.data.GoalItem
@@ -449,6 +450,181 @@ class SplashViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun setActiveTimerMinutes(minutes: Int) {
+        val s = _uiState.value.activeSession ?: return
+        if (s.isRunning) return
+        val m = minutes.coerceIn(1, 120)
+        val totalSec = m * 60
+        _uiState.update { cur ->
+            cur.copy(
+                activeSession = s.copy(
+                    durationMinutes = m,
+                    totalSeconds = totalSec,
+                    remainingSeconds = totalSec,
+                    pausedByAppExit = false,
+                    isFinished = false
+                )
+            )
+        }
+    }
+
+    fun toggleActiveTimerStrictMode() {
+        val s = _uiState.value.activeSession ?: return
+        _uiState.update { cur ->
+            cur.copy(activeSession = s.copy(strictMode = !s.strictMode))
+        }
+    }
+
+    fun addDailyPriority(title: String, isDailyHabit: Boolean, focusMinutes: Int = 25) {
+        val clean = title.trim().take(64)
+        if (clean.isEmpty()) return
+        val item = DailyPriority(
+            id = System.currentTimeMillis(),
+            title = clean,
+            isDailyHabit = isDailyHabit,
+            doneDateIso = null,
+            focusMinutes = focusMinutes.coerceIn(5, 90)
+        )
+        updateAndPersist { cur ->
+            cur.copy(
+                dailyPriorities = (cur.dailyPriorities + item).take(8),
+                toastMessage = SplashStrings.t(
+                    cur.lang,
+                    if (isDailyHabit) "Hábito diario añadido" else "Prioridad añadida para hoy",
+                    if (isDailyHabit) "Daily habit added" else "Priority added for today"
+                )
+            )
+        }
+    }
+
+    fun deleteDailyPriority(priorityId: Long) {
+        updateAndPersist { cur ->
+            cur.copy(dailyPriorities = cur.dailyPriorities.filterNot { it.id == priorityId })
+        }
+    }
+
+    fun startPriorityTimer(priority: DailyPriority) {
+        val m = priority.focusMinutes.coerceIn(5, 90)
+        val totalSec = m * 60
+        val sessionKey = "prio_${priority.id}"
+        val st = _uiState.value
+        val savedRem = st.savedTimerRemainingSec[sessionKey]?.coerceIn(1, totalSec) ?: totalSec
+        val goal = GoalItem(
+            id = (priority.id % 100000L).toInt() + 50000,
+            titleShortEs = priority.title,
+            titleEs = priority.title,
+            subEs = if (priority.isDailyHabit) "Hábito diario" else "Prioridad de hoy",
+            titleShortEn = priority.title,
+            titleEn = priority.title,
+            subEn = if (priority.isDailyHabit) "Daily habit" else "Today's priority",
+            category = GoalCategory.MEDIO,
+            iconName = "bolt",
+            verification = VerificationType.TEMPORIZADOR
+        )
+        _uiState.update {
+            it.copy(
+                activeSession = ActiveSession(
+                    sessionKey = sessionKey,
+                    goal = goal,
+                    durationMinutes = m,
+                    totalSeconds = totalSec,
+                    remainingSeconds = savedRem,
+                    isRunning = false,
+                    runningEndElapsedMs = null,
+                    pausedByAppExit = false,
+                    isFinished = false,
+                    priorityId = priority.id,
+                    strictMode = false
+                )
+            )
+        }
+    }
+
+    fun toggleDailyPriority(priorityId: Long) {
+        val st = _uiState.value
+        val today = LocalDate.now().toString()
+        val target = st.dailyPriorities.firstOrNull { it.id == priorityId } ?: return
+        if (target.isDoneOn(today)) {
+            updateAndPersist { cur ->
+                cur.copy(
+                    dailyPriorities = cur.dailyPriorities.map {
+                        if (it.id == priorityId) it.copy(doneDateIso = null) else it
+                    }
+                )
+            }
+            return
+        }
+
+        triggerHaptic()
+        val doneBefore = st.dailyPriorities.count { it.isDoneOn(today) }
+        val xpGain = if (doneBefore < 3) 5 else 2
+        val activeBiome = st.activeBiome
+        val prevXp = st.biomeXpById[activeBiome.id] ?: 0
+        val nextXp = (prevXp + xpGain).coerceAtMost(SplashCatalogData.MAX_BIOME_XP)
+        val nextMap = st.biomeXpById.toMutableMap().apply { put(activeBiome.id, nextXp) }
+
+        var nextUnlocked = st.unlockedBiomeCount
+        var unlockTargetIdx: Int? = null
+        var unlockedBanner = false
+        if (nextXp >= SplashCatalogData.MAX_BIOME_XP &&
+            st.activeBiomeIndex == st.unlockedBiomeCount - 1 &&
+            st.unlockedBiomeCount < SplashCatalogData.BIOMES.size
+        ) {
+            nextUnlocked = (st.unlockedBiomeCount + 1).coerceAtMost(SplashCatalogData.BIOMES.size)
+            val targetIdx = nextUnlocked - 1
+            unlockTargetIdx = targetIdx
+            nextMap.putIfAbsent(SplashCatalogData.BIOMES[targetIdx].id, 0)
+            unlockedBanner = true
+        }
+
+        val nextBiomeDef = unlockTargetIdx?.let { SplashCatalogData.BIOMES.getOrNull(it) }
+        val newLog = CompletionLog(
+            id = System.currentTimeMillis(),
+            dateIso = today,
+            timestampMs = System.currentTimeMillis(),
+            goalId = (target.id % 100000L).toInt() + 50000,
+            titleEs = target.title,
+            titleEn = target.title,
+            category = GoalCategory.MEDIO,
+            biomeId = activeBiome.id,
+            photoPath = null,
+            earnedXp = xpGain,
+            note = null
+        )
+
+        updateAndPersist { cur ->
+            cur.copy(
+                dailyPriorities = cur.dailyPriorities.map {
+                    if (it.id == priorityId) it.copy(doneDateIso = today) else it
+                },
+                biomeXpById = nextMap,
+                unlockedBiomeCount = nextUnlocked,
+                activeBiomeIndex = unlockTargetIdx ?: cur.activeBiomeIndex,
+                betaStageOverride = if (unlockTargetIdx != null) null else cur.betaStageOverride,
+                completions = listOf(newLog) + cur.completions,
+                biomeCelebration = BiomeCelebrationEvent(
+                    id = System.currentTimeMillis(),
+                    category = GoalCategory.MEDIO,
+                    earnedXp = xpGain,
+                    isSurprise = false,
+                    prevXp = prevXp,
+                    nextXp = nextXp,
+                    biomeUnlocked = unlockedBanner,
+                    completedBiomeId = if (unlockedBanner) activeBiome.id else null,
+                    completedBiomeName = if (unlockedBanner) activeBiome.name(cur.lang) else null,
+                    nextBiomeId = nextBiomeDef?.id,
+                    nextBiomeIndex = unlockTargetIdx,
+                    nextBiomeName = nextBiomeDef?.name(cur.lang)
+                ),
+                toastMessage = if (unlockedBanner) {
+                    SplashStrings.t(cur.lang, "Bioma al 100% · Nuevo mundo desbloqueado", "Biome 100% · New world unlocked")
+                } else {
+                    SplashStrings.t(cur.lang, "+$xpGain pts para tu bioma", "+$xpGain pts for your biome")
+                }
+            )
+        }
+    }
+
     fun tickActiveTimer() {
         val s = _uiState.value.activeSession ?: return
         if (!s.isRunning || s.isFinished) return
@@ -489,7 +665,7 @@ class SplashViewModel(application: Application) : AndroidViewModel(application) 
     fun onAppBackgroundedWithScreenOn() {
         val s = _uiState.value.activeSession
         audioManager.stop()
-        if (s != null && s.isRunning) {
+        if (s != null && s.isRunning && s.strictMode) {
             val rem = computeRemainingSec(s)
             SplashNotificationScheduler.cancelTimerDone(getApplication())
             val isPartial = rem in 1 until s.totalSeconds
@@ -543,6 +719,15 @@ class SplashViewModel(application: Application) : AndroidViewModel(application) 
                         .map { it.id }
                         .ifEmpty { st.currentWeeklyIds }
                 } else st.currentWeeklyIds
+                val nextPriorities = if (dayChanged) {
+                    st.dailyPriorities.mapNotNull { p ->
+                        when {
+                            p.isDailyHabit -> p.copy(doneDateIso = null)
+                            p.doneDateIso != null && p.doneDateIso != today -> null
+                            else -> p
+                        }
+                    }
+                } else st.dailyPriorities
                 st.copy(
                     todayDateIso = today,
                     todayWeekIso = weekIso,
@@ -553,6 +738,7 @@ class SplashViewModel(application: Application) : AndroidViewModel(application) 
                     extraMediumGoalId = if (dayChanged) null else st.extraMediumGoalId,
                     weeklyUsedThisWeek = if (weekChanged) 0 else st.weeklyUsedThisWeek,
                     extraWeeklyGoalId = if (weekChanged) null else st.extraWeeklyGoalId,
+                    dailyPriorities = nextPriorities,
                     currentQuickIds = nextQuick,
                     currentMediumIds = nextMed,
                     currentWeeklyIds = nextWeekly
@@ -753,7 +939,20 @@ class SplashViewModel(application: Application) : AndroidViewModel(application) 
         val nextTimers = _uiState.value.savedTimerRemainingSec.toMutableMap().apply {
             remove(session.sessionKey)
         }
-        if (session.isFromWidget) {
+        if (session.priorityId != null) {
+            _uiState.update { cur ->
+                cur.copy(
+                    activeSession = null,
+                    isAmbientAudioPlaying = false,
+                    savedTimerRemainingSec = nextTimers
+                )
+            }
+            val today = LocalDate.now().toString()
+            val prio = _uiState.value.dailyPriorities.firstOrNull { it.id == session.priorityId }
+            if (prio != null && !prio.isDoneOn(today)) {
+                toggleDailyPriority(prio.id)
+            }
+        } else if (session.isFromWidget) {
             triggerHaptic()
             updateAndPersist { cur ->
                 cur.copy(
@@ -786,16 +985,16 @@ class SplashViewModel(application: Application) : AndroidViewModel(application) 
         val prevWeekly = if (st.todayWeekIso == weekIso) st.weeklyUsedThisWeek else 0
         return when {
             pending.isFromNotification -> {
-                if (st.surpriseUsedToday >= 5) 0
-                else if (pending.goal.category == GoalCategory.MEDIO) 2 else 1
+                if (st.surpriseUsedToday >= 5) 1
+                else if (pending.goal.category == GoalCategory.MEDIO) 3 else 2
             }
-            pending.isExtra -> 0
-            pending.goal.category == GoalCategory.RAPIDO && st.quickUsedToday >= 2 -> 0
-            pending.goal.category == GoalCategory.MEDIO && st.mediumUsedToday >= 1 -> 0
-            pending.goal.category == GoalCategory.LARGO && prevWeekly >= 4 -> 0
-            pending.goal.category == GoalCategory.RAPIDO -> 2
-            pending.goal.category == GoalCategory.MEDIO -> 3
-            else -> 4
+            pending.isExtra -> if (pending.goal.category == GoalCategory.RAPIDO) 1 else 2
+            pending.goal.category == GoalCategory.RAPIDO && st.quickUsedToday >= 2 -> 1
+            pending.goal.category == GoalCategory.MEDIO && st.mediumUsedToday >= 1 -> 2
+            pending.goal.category == GoalCategory.LARGO && prevWeekly >= 4 -> 2
+            pending.goal.category == GoalCategory.RAPIDO -> 3
+            pending.goal.category == GoalCategory.MEDIO -> 5
+            else -> 6
         }
     }
 
@@ -814,16 +1013,16 @@ class SplashViewModel(application: Application) : AndroidViewModel(application) 
         val prevWeekly = if (st.todayWeekIso == weekIso) st.weeklyUsedThisWeek else 0
         val xpGain = when {
             isFromNotification -> {
-                if (st.surpriseUsedToday >= 5) 0
-                else if (goal.category == GoalCategory.MEDIO) 2 else 1
+                if (st.surpriseUsedToday >= 5) 1
+                else if (goal.category == GoalCategory.MEDIO) 3 else 2
             }
-            isExtra -> 0
-            goal.category == GoalCategory.RAPIDO && st.quickUsedToday >= 2 -> 0
-            goal.category == GoalCategory.MEDIO && st.mediumUsedToday >= 1 -> 0
-            goal.category == GoalCategory.LARGO && prevWeekly >= 4 -> 0
-            goal.category == GoalCategory.RAPIDO -> 2
-            goal.category == GoalCategory.MEDIO -> 3
-            else -> 4
+            isExtra -> if (goal.category == GoalCategory.RAPIDO) 1 else 2
+            goal.category == GoalCategory.RAPIDO && st.quickUsedToday >= 2 -> 1
+            goal.category == GoalCategory.MEDIO && st.mediumUsedToday >= 1 -> 2
+            goal.category == GoalCategory.LARGO && prevWeekly >= 4 -> 2
+            goal.category == GoalCategory.RAPIDO -> 3
+            goal.category == GoalCategory.MEDIO -> 5
+            else -> 6
         }
 
         val activeBiome = st.activeBiome
