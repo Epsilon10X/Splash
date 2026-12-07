@@ -263,6 +263,7 @@ fun SplashApp(
                             onConfirmDailyGoals = { list, dayIso -> viewModel.confirmDailyGoalsSelection(list, dayIso) },
                             onRerollDailyDiscovery = { slot -> viewModel.rerollDailyDiscoveryGoal(slot) },
                             onConfirmDailyDiscovery = { personal, appGoals, dayIso -> viewModel.confirmDailyDiscovery(personal, appGoals, dayIso) },
+                            onRemoveSavedPersonalGoal = { title -> viewModel.removeSavedPersonalGoal(title) },
                             onTogglePriority = { viewModel.toggleDailyPriority(it) },
                             onDeletePriority = { viewModel.deleteDailyPriority(it) },
                             onStartPriorityTimer = { viewModel.startPriorityTimer(it) },

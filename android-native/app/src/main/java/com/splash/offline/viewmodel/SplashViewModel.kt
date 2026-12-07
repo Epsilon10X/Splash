@@ -495,6 +495,29 @@ class SplashViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    private fun mergeSavedPersonalGoals(existing: List<String>, incoming: Iterable<String>): List<String> {
+        val result = mutableListOf<String>()
+        val seen = mutableSetOf<String>()
+        fun addIfNew(raw: String) {
+            val clean = raw.trim().take(64)
+            val key = clean.lowercase()
+            if (clean.isNotEmpty() && seen.add(key)) {
+                result.add(clean)
+            }
+        }
+        incoming.forEach(::addIfNew)
+        existing.forEach(::addIfNew)
+        return result.take(24)
+    }
+
+    fun removeSavedPersonalGoal(title: String) {
+        val k = title.trim().lowercase()
+        if (k.isEmpty()) return
+        updateAndPersist { cur ->
+            cur.copy(savedPersonalGoals = cur.savedPersonalGoals.filterNot { it.trim().lowercase() == k })
+        }
+    }
+
     fun addDailyPriority(title: String, isDailyHabit: Boolean, focusMinutes: Int = 25) {
         val clean = title.trim().take(64)
         if (clean.isEmpty()) return
@@ -508,6 +531,7 @@ class SplashViewModel(application: Application) : AndroidViewModel(application) 
         updateAndPersist { cur ->
             cur.copy(
                 dailyPriorities = (cur.dailyPriorities + item).take(8),
+                savedPersonalGoals = mergeSavedPersonalGoals(cur.savedPersonalGoals, listOf(clean)),
                 toastMessage = SplashStrings.t(
                     cur.lang,
                     if (isDailyHabit) "Hábito diario añadido" else "Prioridad añadida para hoy",
@@ -1439,6 +1463,7 @@ class SplashViewModel(application: Application) : AndroidViewModel(application) 
             cur.copy(
                 dailyPriorities = merged.take(8),
                 dailyGoalsConfirmedDayIso = effectiveDayIso,
+                savedPersonalGoals = mergeSavedPersonalGoals(cur.savedPersonalGoals, selectedGoals.map { it.first }),
                 toastMessage = SplashStrings.t(
                     cur.lang,
                     "Metas de hoy listas (${merged.size}) · a por el día",
@@ -1555,6 +1580,7 @@ class SplashViewModel(application: Application) : AndroidViewModel(application) 
             cur.copy(
                 dailyPriorities = merged,
                 dailyGoalsConfirmedDayIso = effectiveDayIso,
+                savedPersonalGoals = mergeSavedPersonalGoals(cur.savedPersonalGoals, personalGoals.map { it.first }),
                 toastMessage = SplashStrings.t(
                     cur.lang,
                     "Objetivos de hoy listos (${merged.size}) · a por el día",
@@ -1599,6 +1625,7 @@ class SplashViewModel(application: Application) : AndroidViewModel(application) 
                 futureLetterText = if (cleanLetter.isNotEmpty()) cleanLetter else cur.futureLetterText,
                 futureLetterDateIso = if (cleanLetter.isNotEmpty()) today else cur.futureLetterDateIso,
                 dailyPriorities = (cur.dailyPriorities + added).take(8),
+                savedPersonalGoals = mergeSavedPersonalGoals(cur.savedPersonalGoals, selectedHabits),
                 morningRitualEnabled = morningEnabled,
                 morningRitualHour = morningHour.coerceIn(6, 12),
                 eveningCheckEnabled = eveningEnabled,

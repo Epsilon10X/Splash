@@ -311,6 +311,27 @@ class SplashRepository(private val context: Context) {
             // Force v2 onboarding once on this update (v2.1.2), afterwards only for brand-new installs
             val hasCompletedOnboarding = onboardingVersionSeen >= 2
 
+            val savedPersonalList = mutableListOf<String>()
+            val seenPersonalKeys = mutableSetOf<String>()
+            o.optJSONArray("savedPersonalGoals")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val clean = arr.optString(i, "").trim().take(64)
+                    val k = clean.lowercase()
+                    if (clean.isNotEmpty() && seenPersonalKeys.add(k)) {
+                        savedPersonalList.add(clean)
+                    }
+                }
+            }
+            if (savedPersonalList.isEmpty()) {
+                priorities.filter { !it.isAppDailyGoal }.forEach { p ->
+                    val clean = p.title.trim().take(64)
+                    val k = clean.lowercase()
+                    if (clean.isNotEmpty() && seenPersonalKeys.add(k)) {
+                        savedPersonalList.add(clean)
+                    }
+                }
+            }
+
             SplashUiState(
                 lang = lang,
                 themeMode = themeMode,
@@ -342,6 +363,7 @@ class SplashRepository(private val context: Context) {
                 dailyGoalsConfirmedDayIso = o.optString("dailyGoalsConfirmedDayIso", ""),
                 dailyDiscoveryRerollsLeft = discoveryRerollsLeft,
                 dailyAppCandidateIds = dailyAppCandidates,
+                savedPersonalGoals = savedPersonalList.take(24),
                 dailyPriorities = priorities,
                 savedTimerRemainingSec = savedTimers,
                 catalog = mergedCatalog,
@@ -383,6 +405,7 @@ class SplashRepository(private val context: Context) {
         o.put("dailyGoalsConfirmedDayIso", state.dailyGoalsConfirmedDayIso)
         o.put("dailyDiscoveryRerollsLeft", state.dailyDiscoveryRerollsLeft.coerceIn(0, 5))
         o.put("dailyAppCandidateIds", JSONArray(state.dailyAppCandidateIds))
+        o.put("savedPersonalGoals", JSONArray(state.savedPersonalGoals.take(24)))
         o.put("activeBiomeIndex", state.activeBiomeIndex)
         o.put("unlockedBiomeCount", state.unlockedBiomeCount)
         o.put("betaMode", state.betaMode)

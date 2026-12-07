@@ -40,9 +40,12 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -113,6 +116,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import com.splash.offline.R
 import com.splash.offline.data.AppLanguage
 import com.splash.offline.data.BiomeCelebrationEvent
@@ -154,6 +163,7 @@ fun TodayScreen(
     onConfirmDailyGoals: (List<Triple<String, Boolean, Int>>, String) -> Unit = { _, _ -> },
     onRerollDailyDiscovery: (Int) -> Unit = {},
     onConfirmDailyDiscovery: (List<Triple<String, Boolean, Int>>, List<GoalItem>, String) -> Unit = { _, _, _ -> },
+    onRemoveSavedPersonalGoal: (String) -> Unit = {},
     onTogglePriority: (Long) -> Unit,
     onDeletePriority: (Long) -> Unit,
     onStartPriorityTimer: (DailyPriority) -> Unit,
@@ -301,10 +311,9 @@ fun TodayScreen(
             }
         }
 
-        // Daily Discovery & Goals Menu ("Hoy · Nombre" only)
-        DailyDiscoveryButton(
+        // Single Colorful Material 3 Blur Button ("Descubrir tus objetivos") + Goals Menu ("Hoy · Nombre")
+        DiscoverGoalsBlurButton(
             lang = state.lang,
-            userName = state.userName,
             needsDiscovery = needsDailyGoalsCheckIn,
             rerollsLeft = state.dailyDiscoveryRerollsLeft,
             onOpenDiscovery = { showGoalsPicker = true }
@@ -327,6 +336,7 @@ fun TodayScreen(
                 state = state,
                 onDismiss = { showGoalsPicker = false },
                 onRerollSlot = onRerollDailyDiscovery,
+                onRemoveSavedPersonalGoal = onRemoveSavedPersonalGoal,
                 onConfirm = { personal, appGoals ->
                     onConfirmDailyDiscovery(personal, appGoals, effectiveGoalDayIso)
                     showGoalsPicker = false
@@ -2116,18 +2126,6 @@ private fun DailyPrioritiesCard(
                         }
                     }
                 }
-
-                Button(
-                    onClick = onOpenAdd,
-                    shapes = ButtonDefaults.shapes(),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                ) {
-                    Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(SplashStrings.t(lang, "Descubrir tus objetivos", "Discover your goals"), fontWeight = FontWeight.ExtraBold)
-                }
             } else {
                 // Material 3 Expressive Segmented List with spring morphing to pill on completion
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -2282,125 +2280,131 @@ private fun DailyPrioritiesCard(
 }
 
 @Composable
-private fun DailyDiscoveryButton(
+private fun DiscoverGoalsBlurButton(
     lang: AppLanguage,
-    userName: String,
     needsDiscovery: Boolean,
     rerollsLeft: Int,
     onOpenDiscovery: () -> Unit
 ) {
     val isDark = GoalCardPalettes.isSplashDarkTheme()
-    val pulseTransition = rememberInfiniteTransition(label = "discoveryPulse")
-    val pulseScale by pulseTransition.animateFloat(
-        initialValue = 1.0f,
-        targetValue = if (needsDiscovery) 1.12f else 1.04f,
+    val localHaze = rememberHazeState()
+    val driftTransition = rememberInfiniteTransition(label = "discoverBlur")
+    val drift by driftTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2.0 * PI).toFloat(),
         animationSpec = infiniteRepeatable(
-            animation = tween(1350, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
+            animation = tween(7200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
         ),
-        label = "sparkleScale"
+        label = "blobPhase"
     )
-    val bannerBrush = if (isDark) {
-        if (needsDiscovery) {
-            Brush.linearGradient(listOf(Color(0xFF133322), Color(0xFF2B2210)))
-        } else {
-            Brush.linearGradient(listOf(Color(0xFF12231B), Color(0xFF1A222E)))
-        }
+    val glassBase = if (isDark) Color(0xFF0E1B16) else Color(0xFFF6FFF8)
+    val glassStyle = HazeStyle(
+        backgroundColor = glassBase,
+        tint = HazeTint(glassBase.copy(alpha = if (isDark) 0.42f else 0.44f)),
+        blurRadius = 22.dp
+    )
+    val borderBrush = Brush.horizontalGradient(
+        colors = listOf(
+            Color(0xFF2BD67B).copy(alpha = if (isDark) 0.72f else 0.68f),
+            Color(0xFFFFB84D).copy(alpha = if (isDark) 0.72f else 0.68f),
+            Color(0xFF38BDF8).copy(alpha = if (isDark) 0.72f else 0.68f)
+        )
+    )
+    val fgColor = if (isDark) Color(0xFFF3FFF6) else Color(0xFF0F2D19)
+    val badgeBg = if (needsDiscovery) {
+        MaterialTheme.colorScheme.primary
     } else {
-        if (needsDiscovery) {
-            Brush.linearGradient(listOf(Color(0xFFD2F3DA), Color(0xFFFFEAC7)))
-        } else {
-            Brush.linearGradient(listOf(Color(0xFFE3F4E7), Color(0xFFEAF0FB)))
-        }
+        if (isDark) Color.White.copy(alpha = 0.16f) else Color(0xFF0F2D19).copy(alpha = 0.11f)
     }
-    val titleFg = if (isDark) Color(0xFFEAF8EE) else Color(0xFF12361D)
-    val subFg = if (isDark) Color(0xFFBBD2C2) else Color(0xFF2E5138)
-    val cleanName = userName.trim()
+    val badgeFg = if (needsDiscovery) MaterialTheme.colorScheme.onPrimary else fgColor
 
-    Surface(
-        shape = RoundedCornerShape(28.dp),
-        color = Color.Transparent,
-        border = BorderStroke(
-            width = if (needsDiscovery) 1.5.dp else 1.dp,
-            color = if (needsDiscovery) {
-                MaterialTheme.colorScheme.primary.copy(alpha = if (isDark) 0.65f else 0.55f)
-            } else {
-                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-            }
-        ),
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(28.dp))
-            .background(bannerBrush)
+            .height(54.dp)
+            .clip(CircleShape)
             .clickable(onClick = onOpenDiscovery)
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
+        // Colorful M3 Expressive glowing gradient layer blurred through Haze
+        Canvas(
+            modifier = Modifier
+                .matchParentSize()
+                .hazeSource(state = localHaze)
         ) {
-            Surface(
-                shape = CircleShape,
-                color = if (needsDiscovery) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer,
-                modifier = Modifier
-                    .size(46.dp)
-                    .graphicsLayer {
-                        scaleX = pulseScale
-                        scaleY = pulseScale
-                    }
-            ) {
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                    Icon(
-                        imageVector = Icons.Rounded.AutoAwesome,
-                        contentDescription = null,
-                        tint = if (needsDiscovery) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.size(23.dp)
-                    )
-                }
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = if (cleanName.isNotEmpty() && needsDiscovery) {
-                        SplashStrings.t(lang, "Descubrir tus objetivos, $cleanName", "Discover your goals, $cleanName")
+            val w = size.width
+            val h = size.height
+            drawRect(
+                brush = Brush.horizontalGradient(
+                    colors = if (isDark) {
+                        listOf(Color(0xFF0B3B28), Color(0xFF3B280D), Color(0xFF103152), Color(0xFF2B184B))
                     } else {
-                        SplashStrings.t(lang, "Descubrir tus objetivos", "Discover your goals")
-                    },
+                        listOf(Color(0xFF7AEFA9), Color(0xFFFFD380), Color(0xFF83D7FF), Color(0xFFCBB2FF))
+                    }
+                )
+            )
+            val x1 = w * (0.18f + 0.08f * cos(drift))
+            val x2 = w * (0.52f + 0.10f * sin(drift))
+            val x3 = w * (0.84f - 0.08f * cos(drift))
+            drawCircle(
+                color = Color(0xFF2BD67B).copy(alpha = if (isDark) 0.85f else 0.90f),
+                radius = h * 1.45f,
+                center = Offset(x1, h * 0.50f)
+            )
+            drawCircle(
+                color = Color(0xFFFFB84D).copy(alpha = if (isDark) 0.80f else 0.88f),
+                radius = h * 1.35f,
+                center = Offset(x2, h * (0.45f + 0.18f * sin(drift)))
+            )
+            drawCircle(
+                color = Color(0xFF38BDF8).copy(alpha = if (isDark) 0.78f else 0.85f),
+                radius = h * 1.35f,
+                center = Offset(x3, h * 0.55f)
+            )
+        }
+
+        // Frosted Material 3 glass surface on top
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .matchParentSize()
+                .hazeEffect(state = localHaze, style = glassStyle)
+                .border(width = 1.4.dp, brush = borderBrush, shape = CircleShape)
+                .padding(horizontal = 18.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.AutoAwesome,
+                    contentDescription = null,
+                    tint = fgColor,
+                    modifier = Modifier.size(19.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = SplashStrings.t(lang, "Descubrir tus objetivos", "Discover your goals"),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.ExtraBold,
-                    color = titleFg
+                    color = fgColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
-                Text(
-                    text = if (needsDiscovery) {
-                        SplashStrings.t(
-                            lang,
-                            "2 retos diarios de Splash ($rerollsLeft/5 rerolls) + mínimo 1 meta tuya",
-                            "2 daily Splash goals ($rerollsLeft/5 rerolls) + at least 1 own goal"
-                        )
-                    } else {
-                        SplashStrings.t(
-                            lang,
-                            "Retos de hoy activos · te quedan $rerollsLeft/5 rerolls",
-                            "Today's goals active · $rerollsLeft/5 rerolls left"
-                        )
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = subFg
-                )
-            }
-            Button(
-                onClick = onOpenDiscovery,
-                shapes = ButtonDefaults.shapes(),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
-            ) {
-                Text(
-                    text = if (needsDiscovery) {
-                        SplashStrings.t(lang, "Descubrir", "Discover")
-                    } else {
-                        SplashStrings.t(lang, "Ajustar", "Adjust")
-                    },
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.ExtraBold
-                )
+                Spacer(Modifier.width(8.dp))
+                Surface(
+                    shape = CircleShape,
+                    color = badgeBg
+                ) {
+                    Text(
+                        text = "$rerollsLeft/5",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = badgeFg,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
             }
         }
     }
@@ -2411,6 +2415,7 @@ private fun DailyDiscoveryDialog(
     state: SplashUiState,
     onDismiss: () -> Unit,
     onRerollSlot: (Int) -> Unit,
+    onRemoveSavedPersonalGoal: (String) -> Unit,
     onConfirm: (List<Triple<String, Boolean, Int>>, List<GoalItem>) -> Unit
 ) {
     val lang = state.lang
@@ -2418,6 +2423,7 @@ private fun DailyDiscoveryDialog(
     var customInput by remember { mutableStateOf("") }
     var customIsHabit by remember { mutableStateOf(false) }
     var customFocusMin by remember { mutableStateOf(25) }
+    var manageSavedMode by remember { mutableStateOf(false) }
 
     val appCandidates = remember(state.catalog, state.dailyAppCandidateIds) {
         val picked = state.dailyAppCandidateIds.mapNotNull { id ->
@@ -2443,41 +2449,51 @@ private fun DailyDiscoveryDialog(
         personalItems.none { it.first.equals(pendingClean, ignoreCase = true) }
     val personalCountEffective = personalItems.size + if (hasPendingValid) 1 else 0
     val canConfirm = personalCountEffective >= 1 && appCandidates.isNotEmpty()
+    val totalPicked = appCandidates.size + personalCountEffective
 
-    Dialog(onDismissRequest = onDismiss) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
+    ) {
         Surface(
-            shape = RoundedCornerShape(28.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            tonalElevation = 6.dp,
-            modifier = Modifier.fillMaxWidth()
+            color = MaterialTheme.colorScheme.background,
+            modifier = Modifier.fillMaxSize()
         ) {
             Column(
-                verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier
-                    .verticalScroll(rememberScrollState())
-                    .padding(20.dp)
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .imePadding()
             ) {
+                // Clean Full-Screen Top Bar
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier.fillMaxWidth()
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = SplashStrings.t(lang, "Descubre tus objetivos", "Discover your goals"),
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                        Text(
-                            text = SplashStrings.t(
-                                lang,
-                                "2 retos obligatorios de Splash + mínimo 1 objetivo tuyo.",
-                                "2 mandatory Splash goals + at least 1 goal of your own."
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                    FilledTonalIconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = SplashStrings.t(lang, "Cerrar", "Close"),
+                            modifier = Modifier.size(20.dp)
                         )
                     }
+                    Text(
+                        text = SplashStrings.t(lang, "Descubre tus objetivos", "Discover your goals"),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
                     Surface(
                         shape = CircleShape,
                         color = if (state.dailyDiscoveryRerollsLeft > 0) {
@@ -2495,299 +2511,406 @@ private fun DailyDiscoveryDialog(
                             } else {
                                 MaterialTheme.colorScheme.onSurfaceVariant
                             },
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
                         )
                     }
                 }
 
-                // Part A: 2 Mandatory Daily Splash Goals (Segmented List)
-                Text(
-                    text = SplashStrings.t(lang, "2 retos diarios de Splash (obligatorios)", "2 daily Splash goals (mandatory)"),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
-                )
+                // Airy Scrollable Body
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(20.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp, vertical = 8.dp)
+                ) {
+                    // Section 1: 2 Mandatory Daily Splash Goals
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = SplashStrings.t(lang, "2 retos diarios de Splash", "2 daily Splash goals"),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
 
-                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    appCandidates.forEachIndexed { idx, goal ->
-                        val topR = if (idx == 0) 22.dp else 7.dp
-                        val botR = if (idx == appCandidates.lastIndex) 22.dp else 7.dp
-                        val tone = GoalCardPalettes.expressiveTone(goal.category, isDark)
-                        val durLabel = when (goal.category) {
-                            GoalCategory.RAPIDO -> "2–5 min"
-                            GoalCategory.MEDIO -> "15 min"
-                            GoalCategory.LARGO -> SplashStrings.t(lang, "25 min · reto profundo", "25 min · deep goal")
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(
-                                topStart = topR,
-                                topEnd = topR,
-                                bottomStart = botR,
-                                bottomEnd = botR
-                            ),
-                            color = tone.container,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp)
-                            ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            appCandidates.forEachIndexed { idx, goal ->
+                                val topR = if (idx == 0) 24.dp else 8.dp
+                                val botR = if (idx == appCandidates.lastIndex) 24.dp else 8.dp
+                                val tone = GoalCardPalettes.expressiveTone(goal.category, isDark)
+                                val durLabel = when (goal.category) {
+                                    GoalCategory.RAPIDO -> "2-5 min"
+                                    GoalCategory.MEDIO -> "15 min"
+                                    GoalCategory.LARGO -> SplashStrings.t(lang, "25 min", "25 min")
+                                }
                                 Surface(
-                                    shape = CircleShape,
-                                    color = tone.pillBg,
-                                    modifier = Modifier.size(30.dp)
+                                    shape = RoundedCornerShape(
+                                        topStart = topR,
+                                        topEnd = topR,
+                                        bottomStart = botR,
+                                        bottomEnd = botR
+                                    ),
+                                    color = tone.container,
+                                    modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Text(
-                                            text = "${idx + 1}",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            color = tone.pillFg
-                                        )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
+                                    ) {
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = tone.pillBg,
+                                            modifier = Modifier.size(32.dp)
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Text(
+                                                    text = "${idx + 1}",
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    color = tone.pillFg
+                                                )
+                                            }
+                                        }
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = goal.displayShort(lang),
+                                                style = MaterialTheme.typography.bodyLarge,
+                                                fontWeight = FontWeight.Bold,
+                                                color = tone.onContainer,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = "${goal.displaySub(lang)} · $durLabel",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = tone.onContainer.copy(alpha = 0.78f)
+                                            )
+                                        }
+                                        FilledTonalIconButton(
+                                            onClick = { onRerollSlot(idx) },
+                                            enabled = state.dailyDiscoveryRerollsLeft > 0,
+                                            modifier = Modifier.size(38.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Refresh,
+                                                contentDescription = SplashStrings.t(lang, "Cambiar reto (reroll)", "Reroll goal"),
+                                                modifier = Modifier.size(19.dp)
+                                            )
+                                        }
                                     }
-                                }
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = goal.displayShort(lang),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = tone.onContainer,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = "${goal.displaySub(lang)} · $durLabel",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = tone.onContainer.copy(alpha = 0.78f)
-                                    )
-                                }
-                                FilledTonalIconButton(
-                                    onClick = { onRerollSlot(idx) },
-                                    enabled = state.dailyDiscoveryRerollsLeft > 0,
-                                    modifier = Modifier.size(34.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Refresh,
-                                        contentDescription = SplashStrings.t(lang, "Cambiar reto (reroll)", "Reroll goal"),
-                                        modifier = Modifier.size(18.dp)
-                                    )
                                 }
                             }
                         }
                     }
-                }
 
-                // Part B: User's own goals (minimum 1)
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = SplashStrings.t(lang, "Tus metas propias (mínimo 1)", "Your own goals (minimum 1)"),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Surface(
-                        shape = CircleShape,
-                        color = if (personalCountEffective >= 1) {
-                            MaterialTheme.colorScheme.primaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.errorContainer
-                        }
-                    ) {
-                        Text(
-                            text = if (personalCountEffective >= 1) {
-                                SplashStrings.t(lang, "$personalCountEffective añadida(s)", "$personalCountEffective added")
-                            } else {
-                                SplashStrings.t(lang, "0/1 mín.", "0/1 min.")
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = if (personalCountEffective >= 1) {
-                                MaterialTheme.colorScheme.onPrimaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.onErrorContainer
-                            },
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                        )
-                    }
-                }
-
-                if (personalItems.isNotEmpty()) {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        personalItems.forEach { entry ->
-                            FilterChip(
-                                selected = true,
-                                onClick = {
-                                    personalItems = personalItems.filterNot {
-                                        it.first.equals(entry.first, ignoreCase = true)
-                                    }
-                                },
-                                leadingIcon = {
-                                    Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(15.dp))
-                                },
-                                trailingIcon = {
-                                    Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(14.dp))
-                                },
-                                label = { Text(entry.first, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                            )
-                        }
-                    }
-                }
-
-                // Add custom goal inline
-                Surface(
-                    shape = RoundedCornerShape(22.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.padding(12.dp)
-                    ) {
+                    // Section 2: Personal Goals (min 1) + Remembered Goals
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            OutlinedTextField(
-                                value = customInput,
-                                onValueChange = { customInput = it.take(64) },
-                                singleLine = true,
-                                shape = RoundedCornerShape(16.dp),
-                                label = { Text(SplashStrings.t(lang, "Añade tu objetivo", "Add your own goal")) },
-                                placeholder = { Text(SplashStrings.t(lang, "Ej. Entrenar, estudiar, facturas...", "e.g. Workout, study, invoices...")) },
-                                modifier = Modifier.weight(1f)
+                            Text(
+                                text = SplashStrings.t(lang, "Tu objetivo propio (mínimo 1)", "Your own goal (minimum 1)"),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.onSurface
                             )
-                            FilledTonalIconButton(
-                                onClick = {
-                                    val clean = customInput.trim()
-                                    if (clean.isNotEmpty() && personalItems.size < 6 &&
-                                        personalItems.none { it.first.equals(clean, ignoreCase = true) }
-                                    ) {
-                                        personalItems = personalItems + Triple(clean, customIsHabit, customFocusMin)
-                                        customInput = ""
-                                    }
-                                },
-                                modifier = Modifier.size(48.dp)
+                            Surface(
+                                shape = CircleShape,
+                                color = if (personalCountEffective >= 1) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.errorContainer
+                                }
                             ) {
-                                Icon(Icons.Rounded.Add, contentDescription = SplashStrings.t(lang, "Añadir", "Add"))
-                            }
-                        }
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            FilterChip(
-                                selected = customIsHabit,
-                                onClick = { customIsHabit = !customIsHabit },
-                                leadingIcon = {
-                                    Icon(Icons.Rounded.Repeat, contentDescription = null, modifier = Modifier.size(14.dp))
-                                },
-                                label = { Text(SplashStrings.t(lang, "Repetir diario", "Repeat daily"), style = MaterialTheme.typography.labelSmall) }
-                            )
-                            listOf(5, 15, 25, 45).forEach { m ->
-                                FilterChip(
-                                    selected = customFocusMin == m,
-                                    onClick = { customFocusMin = m },
-                                    label = { Text("${m}m", style = MaterialTheme.typography.labelSmall) }
+                                Text(
+                                    text = if (personalCountEffective >= 1) {
+                                        SplashStrings.t(lang, "$personalCountEffective listo(s)", "$personalCountEffective ready")
+                                    } else {
+                                        SplashStrings.t(lang, "0/1 mín.", "0/1 min.")
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = if (personalCountEffective >= 1) {
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onErrorContainer
+                                    },
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                 )
                             }
                         }
-                    }
-                }
 
-                // Quick personal starter ideas
-                val quickPersonalStarters = if (lang == AppLanguage.EN) {
-                    listOf(
-                        Triple("Work on my project", false, 25),
-                        Triple("Workout 30 min", true, 30),
-                        Triple("Read 15 min", true, 15)
-                    )
-                } else {
-                    listOf(
-                        Triple("Avanzar mi proyecto", false, 25),
-                        Triple("Entrenar 30 min", true, 30),
-                        Triple("Leer 15 min", true, 15)
-                    )
-                }
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    quickPersonalStarters.forEach { (title, isHabit, mins) ->
-                        val isSel = personalItems.any { it.first.equals(title, ignoreCase = true) }
-                        ToggleButton(
-                            checked = isSel,
-                            onCheckedChange = { checked ->
-                                personalItems = if (!checked) {
-                                    personalItems.filterNot { it.first.equals(title, ignoreCase = true) }
-                                } else if (personalItems.size < 6) {
-                                    personalItems + Triple(title, isHabit, mins)
-                                } else {
-                                    personalItems
-                                }
-                            },
-                            colors = ToggleButtonDefaults.colors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                contentColor = MaterialTheme.colorScheme.onSurface,
-                                checkedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                checkedContentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                            ),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                        // Clean inline add card
+                        Surface(
+                            shape = RoundedCornerShape(24.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Icon(
-                                imageVector = if (isSel) Icons.Rounded.Check else Icons.Rounded.Add,
-                                contentDescription = null,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Spacer(Modifier.width(5.dp))
-                            Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.padding(14.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    OutlinedTextField(
+                                        value = customInput,
+                                        onValueChange = { customInput = it.take(64) },
+                                        singleLine = true,
+                                        shape = RoundedCornerShape(18.dp),
+                                        label = { Text(SplashStrings.t(lang, "Escribe un objetivo nuevo", "Write a new goal")) },
+                                        placeholder = { Text(SplashStrings.t(lang, "Ej. Entrenar, estudiar, facturas...", "e.g. Workout, study, invoices...")) },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    FilledTonalIconButton(
+                                        onClick = {
+                                            val clean = customInput.trim()
+                                            if (clean.isNotEmpty() && personalItems.size < 6 &&
+                                                personalItems.none { it.first.equals(clean, ignoreCase = true) }
+                                            ) {
+                                                personalItems = personalItems + Triple(clean, customIsHabit, customFocusMin)
+                                                customInput = ""
+                                            }
+                                        },
+                                        modifier = Modifier.size(50.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.Add, contentDescription = SplashStrings.t(lang, "Añadir", "Add"))
+                                    }
+                                }
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    FilterChip(
+                                        selected = customIsHabit,
+                                        onClick = { customIsHabit = !customIsHabit },
+                                        leadingIcon = {
+                                            Icon(Icons.Rounded.Repeat, contentDescription = null, modifier = Modifier.size(14.dp))
+                                        },
+                                        label = { Text(SplashStrings.t(lang, "Diario", "Daily"), style = MaterialTheme.typography.labelSmall) }
+                                    )
+                                    listOf(5, 15, 25, 45).forEach { m ->
+                                        FilterChip(
+                                            selected = customFocusMin == m,
+                                            onClick = { customFocusMin = m },
+                                            label = { Text("${m}m", style = MaterialTheme.typography.labelSmall) }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Remembered personal goals from previous days (1-tap selection)
+                        if (state.savedPersonalGoals.isNotEmpty()) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = SplashStrings.t(lang, "Tus objetivos recordados (1 toque)", "Remembered goals (1 tap)"),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = if (manageSavedMode) {
+                                        SplashStrings.t(lang, "Listo", "Done")
+                                    } else {
+                                        SplashStrings.t(lang, "Borrar", "Manage")
+                                    },
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .clickable { manageSavedMode = !manageSavedMode }
+                                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                state.savedPersonalGoals.forEach { savedTitle ->
+                                    val isSel = personalItems.any { it.first.equals(savedTitle, ignoreCase = true) }
+                                    if (manageSavedMode) {
+                                        FilterChip(
+                                            selected = false,
+                                            onClick = {
+                                                personalItems = personalItems.filterNot {
+                                                    it.first.equals(savedTitle, ignoreCase = true)
+                                                }
+                                                onRemoveSavedPersonalGoal(savedTitle)
+                                            },
+                                            trailingIcon = {
+                                                Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(14.dp))
+                                            },
+                                            label = { Text(savedTitle, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                                        )
+                                    } else {
+                                        ToggleButton(
+                                            checked = isSel,
+                                            onCheckedChange = { checked ->
+                                                personalItems = if (!checked) {
+                                                    personalItems.filterNot { it.first.equals(savedTitle, ignoreCase = true) }
+                                                } else if (personalItems.size < 6) {
+                                                    personalItems + Triple(savedTitle, customIsHabit, customFocusMin)
+                                                } else {
+                                                    personalItems
+                                                }
+                                            },
+                                            colors = ToggleButtonDefaults.colors(
+                                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                                contentColor = MaterialTheme.colorScheme.onSurface,
+                                                checkedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                                checkedContentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                            ),
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = if (isSel) Icons.Rounded.Check else Icons.Rounded.Add,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                            Spacer(Modifier.width(5.dp))
+                                            Text(savedTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            val quickPersonalStarters = if (lang == AppLanguage.EN) {
+                                listOf(
+                                    Triple("Work on my project", false, 25),
+                                    Triple("Workout 30 min", true, 30),
+                                    Triple("Read 15 min", true, 15)
+                                )
+                            } else {
+                                listOf(
+                                    Triple("Avanzar mi proyecto", false, 25),
+                                    Triple("Entrenar 30 min", true, 30),
+                                    Triple("Leer 15 min", true, 15)
+                                )
+                            }
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                quickPersonalStarters.forEach { (title, isHabit, mins) ->
+                                    val isSel = personalItems.any { it.first.equals(title, ignoreCase = true) }
+                                    ToggleButton(
+                                        checked = isSel,
+                                        onCheckedChange = { checked ->
+                                            personalItems = if (!checked) {
+                                                personalItems.filterNot { it.first.equals(title, ignoreCase = true) }
+                                            } else if (personalItems.size < 6) {
+                                                personalItems + Triple(title, isHabit, mins)
+                                            } else {
+                                                personalItems
+                                            }
+                                        },
+                                        colors = ToggleButtonDefaults.colors(
+                                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                            contentColor = MaterialTheme.colorScheme.onSurface,
+                                            checkedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                            checkedContentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                        ),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = if (isSel) Icons.Rounded.Check else Icons.Rounded.Add,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                        Spacer(Modifier.width(5.dp))
+                                        Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
+                            }
+                        }
+
+                        // Show active personal selections that aren't already represented as visible toggle chips
+                        val visiblePillTitles = if (state.savedPersonalGoals.isNotEmpty()) {
+                            state.savedPersonalGoals
+                        } else {
+                            listOf("Avanzar mi proyecto", "Entrenar 30 min", "Leer 15 min", "Work on my project", "Workout 30 min", "Read 15 min")
+                        }
+                        val extraSelectedOnly = personalItems.filter { item ->
+                            visiblePillTitles.none { it.equals(item.first, ignoreCase = true) }
+                        }
+                        if (extraSelectedOnly.isNotEmpty()) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                extraSelectedOnly.forEach { entry ->
+                                    FilterChip(
+                                        selected = true,
+                                        onClick = {
+                                            personalItems = personalItems.filterNot {
+                                                it.first.equals(entry.first, ignoreCase = true)
+                                            }
+                                        },
+                                        leadingIcon = {
+                                            Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(15.dp))
+                                        },
+                                        trailingIcon = {
+                                            Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(14.dp))
+                                        },
+                                        label = { Text(entry.first, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                                    )
+                                }
+                            }
                         }
                     }
                 }
 
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                // Clean Sticky Bottom CTA Bar
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    tonalElevation = 2.dp,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    FilledTonalButton(
-                        onClick = onDismiss,
-                        shapes = ButtonDefaults.shapes(),
-                        modifier = Modifier.weight(1f)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(horizontal = 20.dp, vertical = 12.dp)
                     ) {
-                        Text(SplashStrings.t(lang, "Cancelar", "Cancel"))
-                    }
-                    Button(
-                        onClick = {
-                            val finalPersonal = if (hasPendingValid) {
-                                (personalItems + Triple(pendingClean, customIsHabit, customFocusMin)).take(6)
-                            } else {
-                                personalItems
-                            }
-                            onConfirm(finalPersonal, appCandidates)
-                        },
-                        enabled = canConfirm,
-                        shapes = ButtonDefaults.shapes(),
-                        modifier = Modifier.weight(1.55f)
-                    ) {
-                        val totalPicked = appCandidates.size + personalCountEffective
-                        Text(
-                            text = if (canConfirm) {
-                                SplashStrings.t(lang, "Activar hoy ($totalPicked)", "Activate today ($totalPicked)")
-                            } else {
-                                SplashStrings.t(lang, "Añade 1 meta tuya", "Add 1 own goal")
+                        Button(
+                            onClick = {
+                                val finalPersonal = if (hasPendingValid) {
+                                    (personalItems + Triple(pendingClean, customIsHabit, customFocusMin)).take(6)
+                                } else {
+                                    personalItems
+                                }
+                                onConfirm(finalPersonal, appCandidates)
                             },
-                            fontWeight = FontWeight.ExtraBold
-                        )
+                            enabled = canConfirm,
+                            shapes = ButtonDefaults.shapes(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(54.dp)
+                        ) {
+                            Text(
+                                text = if (canConfirm) {
+                                    SplashStrings.t(lang, "Activar hoy ($totalPicked)", "Activate today ($totalPicked)")
+                                } else {
+                                    SplashStrings.t(lang, "Añade 1 objetivo tuyo", "Add 1 own goal")
+                                },
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
                     }
                 }
             }

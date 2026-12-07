@@ -224,6 +224,7 @@ data class SplashUiState(
     val dailyGoalsConfirmedDayIso: String = "",
     val dailyDiscoveryRerollsLeft: Int = 5,
     val dailyAppCandidateIds: List<Int> = emptyList(),
+    val savedPersonalGoals: List<String> = emptyList(),
     val dailyPriorities: List<DailyPriority> = emptyList(),
     val savedTimerRemainingSec: Map<String, Int> = emptyMap(),
     val catalog: List<GoalItem> = emptyList(),

@@ -152,7 +152,7 @@ fun SettingsSheet(
                         style = MaterialTheme.typography.headlineSmall
                     )
                     Text(
-                        text = "Splash v2.1.4 · Material 3 Expressive 1.5",
+                        text = "Splash v2.1.5 · Material 3 Expressive 1.5",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
